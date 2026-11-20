@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>NIMBUS FIGHT — ¡A Pelear! (Motor Arcade 1280x720)</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath fill=%22%23ff2d55%22 d=%22M2 2h4v2h4V2h4v6h-2v2h-2v2H6v-2H4V8H2z%22/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Lilita+One&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0c0716;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        overflow: hidden;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        font-family: "Press Start 2P", monospace;
+      }
+      #wrap {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at center, #1b1138 0%, #090514 75%);
+      }
+      canvas {
+        display: block;
+        image-rendering: auto;
+        background: #000;
+        box-shadow: 0 0 0 4px #1d1430, 0 10px 60px rgba(0, 0, 0, 0.75);
+      }
+      .top-portal-bar {
+        position: fixed;
+        top: 10px;
+        left: 12px;
+        z-index: 40;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        pointer-events: auto;
+      }
+      .portal-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        background: #f4c84a;
+        color: #17143a;
+        border: 3px solid #17143a;
+        box-shadow: 3px 3px 0 #17143a;
+        font-family: "Press Start 2P", monospace;
+        font-size: 9px;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform 0.08s ease;
+      }
+      .portal-pill:hover {
+        transform: translate(-1px, -1px);
+        background: #ffe169;
+      }
+      .portal-pill.secondary {
+        background: #1d9a69;
+        color: #fffbec;
+      }
+      .portal-pill.accent {
+        background: #e8384f;
+        color: #fffbec;
+      }
+      @media (max-height: 500px) {
+        .top-portal-bar {
+          top: 4px;
+          left: 6px;
+          transform: scale(0.82);
+          transform-origin: top left;
+        }
+      }
+      /* preload fonts so canvas can use them immediately */
+      .fontload {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+      }
+      .fontload span:nth-child(1) {
+        font-family: "Press Start 2P";
+      }
+      .fontload span:nth-child(2) {
+        font-family: "Lilita One";
+      }
+      /* Modal HTML overlay para el Creador Automático de Personajes dentro de /jugar/ */
+      #creatorModal {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(12, 7, 22, 0.88);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      #creatorModal.open {
+        display: flex;
+      }
+      .creator-box {
+        width: min(860px, 96vw);
+        max-height: 92vh;
+        overflow-y: auto;
+        background: #fffbec;
+        color: #17143a;
+        border: 4px solid #17143a;
+        box-shadow: 8px 8px 0 #17143a;
+        padding: 20px;
+        font-family: "Chakra Petch", sans-serif;
+      }
+      .creator-box h2 {
+        font-family: "Press Start 2P", monospace;
+        font-size: 16px;
+        margin: 0 0 12px;
+        color: #e8384f;
+        text-shadow: 2px 2px 0 #17143a;
+      }
+      .creator-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .creator-field label {
+        display: block;
+        font-family: "Press Start 2P", monospace;
+        font-size: 9px;
+        margin-bottom: 5px;
+        color: #14207a;
+      }
+      .creator-field input,
+      .creator-field select {
+        width: 100%;
+        padding: 8px 10px;
+        border: 3px solid #17143a;
+        background: #ffffff;
+        font-family: "Chakra Petch", sans-serif;
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .creator-actions {
+        margin-top: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="fontload"><span>a</span><span>a</span></div>
+
+    <div class="top-portal-bar" id="topPortalBar">
+      <a class="portal-pill" href="../index.html">◀ PORTAL NIMBUS</a>
+      <a class="portal-pill" href="../editor_escenarios.html" style="background:#ffd23b;color:#17143a;">🏛️ ESTUDIO ESCENARIOS</a>
+      <button class="portal-pill secondary" id="btnOpenCreator" type="button">+ CREAR LUCHADOR</button>
+      <button class="portal-pill accent" id="btnFullScreen" type="button">⛶ PANTALLA COMPLETA</button>
+    </div>
+
+    <div id="wrap">
+      <canvas id="game" width="1280" height="720"></canvas>
+    </div>
+
+    <!-- Creador Automático de Personajes integrado en /jugar/ -->
+    <div id="creatorModal" role="dialog" aria-modal="true" aria-label="Creador Automático de Personajes Nimbus">
+      <div class="creator-box">
+        <h2>⚡ FÁBRICA AUTOMÁTICA DE PERSONAJES NIMBUS</h2>
+        <p style="margin: 0 0 14px; font-weight: 600; font-size: 14px">
+          Sube una foto de <code>Referencias Personajes</code> o escribe sus datos: el motor genera su sprite arcade,
+          <strong>Poder (1 Barra)</strong>, <strong>Superpoder (2 Barras)</strong>, <strong>Combinación Ultra (3 Barras)</strong>,
+          <strong>Apoyo/Asistencia (E / RB)</strong>, <strong>Humillación</strong> y <strong>Ataque Final (¡Hecho Pebre!)</strong>.
+        </p>
+        <form id="jugarCreatorForm">
+          <div class="creator-grid">
+            <div class="creator-field">
+              <label>NOMBRE DEL LUCHADOR</label>
+              <input type="text" id="cfName" placeholder="Ej: Pedro Pedal #88" required />
+            </div>
+            <div class="creator-field">
+              <label>APODO / TÍTULO</label>
+              <input type="text" id="cfTitle" placeholder="Ej: El Escalador de Farellones" />
+            </div>
+            <div class="creator-field">
+              <label>FOTO DE REFERENCIA (OPCIONAL)</label>
+              <input type="file" id="cfPhoto" accept="image/*" />
+            </div>
+            <div class="creator-field">
+              <label>ROL EN EL GRUPO</label>
+              <select id="cfStyle">
+                <option value="cyclist">El Amigo Lycra (#49 Style)</option>
+                <option value="brawler">El Parrillero / Combate Living</option>
+                <option value="wind">El Fantasma (Llega en 5 min)</option>
+                <option value="grappler">Don Cuota / Cobrador del Asado</option>
+              </select>
+            </div>
+            <div class="creator-field">
+              <label>COLOR PRINCIPAL (ROPA / POLERA)</label>
+              <input type="color" id="cfColor1" value="#1e56d9" />
+            </div>
+            <div class="creator-field">
+              <label>COLOR SECUNDARIO / AURA</label>
+              <input type="color" id="cfColor2" value="#ffd23b" />
+            </div>
+            <div class="creator-field">
+              <label>PODER ESPECIAL (1 BARRA)</label>
+              <input type="text" id="cfSpecial" placeholder="Ej: Choripán Hirviendo Volador" />
+            </div>
+            <div class="creator-field">
+              <label>SUPERPODER (2 BARRAS)</label>
+              <input type="text" id="cfSuper" placeholder="Ej: El Monólogo de Carrete" />
+            </div>
+            <div class="creator-field">
+              <label>COMBINACIÓN ULTRA (3 BARRAS)</label>
+              <input type="text" id="cfUltra" placeholder="Ej: ULTRA: BULLYING COLECTIVO 2010" />
+            </div>
+            <div class="creator-field">
+              <label>APOYO / TERCERO (TECLA E / RB)</label>
+              <input type="text" id="cfAssist" placeholder="Ej: Lata de Cerveza Tibia / Bici #49" />
+            </div>
+            <div class="creator-field">
+              <label>HUMILLACIÓN FINAL (FATALIDAD)</label>
+              <input type="text" id="cfFatal" placeholder="Ej: HUMILLACIÓN: DIBUJADO CON SHARPIE" />
+            </div>
+            <div class="creator-field">
+              <label>FRASE / TALLA TÍPICA (GLOBO)</label>
+              <input type="text" id="cfQuote" placeholder="Ej: ¡Cabros, vine un ratito no más!" />
+            </div>
+          </div>
+          <div class="creator-actions">
+            <button type="button" class="portal-pill accent" id="btnCloseCreator">CERRAR (ESC)</button>
+            <div style="display: flex; gap: 8px">
+              <button type="button" class="portal-pill secondary" id="btnRandomCreator">🎲 AUTO-RELLENAR</button>
+              <button type="submit" class="portal-pill">⚡ GENERAR Y PELEAR AHORA</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="../js/characters.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>

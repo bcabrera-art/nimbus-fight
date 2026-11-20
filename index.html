@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NIMBUS FIGHT — El Arcade de Peleas 8-Bit de Luis Luis #49 (Estilo ConchetuFight)</title>
+<meta name="description" content="NIMBUS FIGHT: Juego de peleas arcade estilo Street Fighter / Mortal Kombat / ConchetuFight con Luis Luis #49, su Bicicleta Gravel de Apoyo, Poderes, Súper, Ultra Combos, Humillaciones, ¡Hecho Pebre! y Automatizador de Personajes." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Lilita+One&family=Press+Start+2P&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #14207a;
+    --navy-deep: #0b1146;
+    --yellow: #f4c84a;
+    --yellow-bright: #ffd95a;
+    --green: #1d9a69;
+    --green-deep: #126b48;
+    --orange: #ff6a1a;
+    --pink: #f06aa6;
+    --red: #e8384f;
+    --purple: #5a2fb8;
+    --cyan: #3ff0ff;
+    --ink: #17143a;
+    --paper: #fffbec;
+    --cream: #fff4d2;
+    --border: 4px solid var(--ink);
+    --shadow: 7px 7px 0 var(--ink);
+    --shadow-sm: 4px 4px 0 var(--ink);
+    --shadow-lg: 11px 11px 0 var(--ink);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    background: var(--navy);
+    color: var(--ink);
+    overflow-x: hidden;
+    line-height: 1.4;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.05) 0px,
+      rgba(0, 0, 0, 0.05) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  }
+
+  .display {
+    font-family: 'Lilita One', 'Chakra Petch', cursive;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    line-height: 0.96;
+  }
+  .pixel {
+    font-family: 'Press Start 2P', monospace;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+
+  /* ================= NAVBAR ESTILO CONCHETUFIGHT ================= */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--yellow);
+    border-bottom: var(--border);
+    padding: 0.7rem 1.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .nav-brand .coin {
+    width: 38px;
+    height: 38px;
+    background: var(--orange);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.68rem;
+    color: var(--paper);
+    box-shadow: 3px 3px 0 var(--ink);
+    animation: coinSpin 3.6s ease-in-out infinite;
+  }
+  @keyframes coinSpin {
+    0%, 100% { transform: rotateY(0deg); }
+    50% { transform: rotateY(180deg); }
+  }
+  .nav-brand span {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.45rem;
+    letter-spacing: 0.02em;
+  }
+  .nav-links {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .nav-links a {
+    font-family: 'Lilita One', cursive;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--ink);
+    padding: 0.4rem 0.8rem;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    font-size: 0.98rem;
+    transition: transform 0.12s;
+  }
+  .nav-links a:hover {
+    background: var(--paper);
+    border-color: var(--ink);
+    transform: translate(-2px, -2px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .nav-links .cta {
+    background: var(--red);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    padding: 0.45rem 1rem;
+  }
+  .nav-links .cta:hover {
+    background: var(--orange);
+    color: var(--ink);
+  }
+
+  /* ================= HERO PORTAL CON GABINETE ARCADE 3D ================= */
+  .hero {
+    position: relative;
+    background:
+      radial-gradient(circle at 18% 20%, rgba(255, 106, 26, 0.25) 0%, transparent 45%),
+      radial-gradient(circle at 82% 75%, rgba(240, 106, 166, 0.22) 0%, transparent 45%),
+      linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
+    color: var(--paper);
+    padding: 2.8rem 1.5rem 4rem;
+    border-bottom: var(--border);
+    overflow: hidden;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.11) 2px, transparent 2px);
+    background-size: 26px 26px;
+    pointer-events: none;
+  }
+  .hero-inner {
+    max-width: 1260px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 2.2rem;
+    align-items: center;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    background: var(--orange);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.66rem;
+    margin-bottom: 1.1rem;
+    transform: rotate(-1.5deg);
+  }
+  .eyebrow .dot {
+    width: 10px;
+    height: 10px;
+    background: var(--yellow);
+    border-radius: 50%;
+    border: 2px solid var(--ink);
+    animation: blink 0.9s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.15; } }
+
+  .hero h1 {
+    font-size: clamp(2.8rem, 6.4vw, 5.4rem);
+    color: var(--yellow);
+    text-shadow: 4px 4px 0 var(--orange), 8px 8px 0 var(--ink);
+    margin-bottom: 0.9rem;
+  }
+  .hero h1 .stroke {
+    display: block;
+    color: var(--paper);
+    font-size: 0.54em;
+    text-shadow: 3px 3px 0 var(--ink);
+    margin-top: 0.25rem;
+  }
+  .hero-sub {
+    font-size: clamp(1.02rem, 1.5vw, 1.22rem);
+    max-width: 600px;
+    background: rgba(11, 17, 70, 0.78);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    padding: 0.95rem 1.2rem;
+    border-radius: 14px;
+    margin-bottom: 1.4rem;
+    color: var(--cream);
+  }
+  .hero-sub strong { color: var(--yellow); }
+
+  .hero-ctas {
+    display: flex;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .btn {
+    font-family: 'Lilita One', cursive;
+    text-transform: uppercase;
+    font-size: 1.22rem;
+    letter-spacing: 0.03em;
+    padding: 0.85rem 1.5rem;
+    border: var(--border);
+    border-radius: 14px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    box-shadow: var(--shadow);
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .btn:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 10px 10px 0 var(--ink);
+  }
+  .btn-primary { background: var(--yellow); color: var(--ink); }
+  .btn-secondary { background: var(--paper); color: var(--ink); }
+  .btn-danger { background: var(--red); color: var(--paper); }
+
+  /* Gabinete Arcade 3D en el Hero */
+  .cabinet-stage {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    perspective: 1100px;
+  }
+  .cabinet {
+    width: 100%;
+    max-width: 430px;
+    background: linear-gradient(180deg, #ff3b4e 0%, #b31830 100%);
+    border: 5px solid var(--ink);
+    border-radius: 22px 22px 12px 12px;
+    box-shadow: 14px 14px 0 var(--ink);
+    padding: 14px;
+    transform: rotateY(-8deg) rotateX(3deg);
+    transition: transform 0.3s ease;
+  }
+  .cabinet:hover {
+    transform: rotateY(0deg) rotateX(0deg) scale(1.02);
+  }
+  .cab-marquee {
+    background: var(--yellow);
+    border: 4px solid var(--ink);
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+    font-family: 'Lilita One', cursive;
+    font-size: 1.65rem;
+    color: var(--ink);
+    box-shadow: inset 0 0 18px rgba(255, 106, 26, 0.55);
+    margin-bottom: 12px;
+  }
+  .cab-bezel {
+    background: #141028;
+    border: 4px solid var(--ink);
+    border-radius: 12px;
+    padding: 12px;
+    position: relative;
+  }
+  .cab-screen {
+    background: linear-gradient(180deg, #1b1042 0%, #3d1c58 58%, #221d34 58%, #151222 100%);
+    border: 3px solid #3ff0ff;
+    border-radius: 8px;
+    height: 225px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 14px 18px;
+  }
+  .cab-hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .cab-hp {
+    flex: 1;
+    height: 12px;
+    background: #3a1d2e;
+    border: 2px solid #fff;
+  }
+  .cab-hp > i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #7dff4d, #1d9a69);
+    width: 86%;
+  }
+  .cab-ko {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.62rem;
+    background: var(--yellow);
+    color: var(--ink);
+    padding: 3px 5px;
+    border: 2px solid var(--ink);
+  }
+  .cab-controls {
+    margin-top: 12px;
+    background: #231942;
+    border: 4px solid var(--ink);
+    border-radius: 10px;
+    padding: 12px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .cab-stick {
+    width: 28px;
+    height: 28px;
+    background: var(--red);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 0 6px 0 var(--ink);
+  }
+  .cab-btns {
+    display: grid;
+    grid-template-columns: repeat(3, 20px);
+    gap: 6px;
+  }
+  .cab-btns i {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid var(--ink);
+    display: block;
+  }
+
+  /* Estadísticas inferiores del Hero */
+  .stats-row {
+    max-width: 1260px;
+    margin: 2.4rem auto 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    position: relative;
+    z-index: 2;
+  }
+  .stat {
+    background: var(--paper);
+    color: var(--ink);
+    border: var(--border);
+    border-radius: 16px;
+    padding: 0.95rem;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .stat:nth-child(2) { background: var(--yellow); }
+  .stat:nth-child(3) { background: var(--pink); color: var(--ink); }
+  .stat:nth-child(4) { background: var(--green); color: var(--paper); }
+  .stat .num {
+    font-family: 'Lilita One', cursive;
+    font-size: 2.2rem;
+    line-height: 1;
+  }
+  .stat .lbl {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.58rem;
+    margin-top: 0.35rem;
+  }
+
+  /* ================= MARQUESINA ANIMADA ESTILO CONCHETUFIGHT ================= */
+  .marquee {
+    background: var(--ink);
+    color: var(--yellow);
+    border-bottom: var(--border);
+    padding: 0.7rem 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.78rem;
+  }
+  .marquee-track {
+    display: inline-block;
+    animation: scroll 28s linear infinite;
+  }
+  .marquee-track span { margin: 0 1.4rem; }
+  .marquee-track .sep { color: var(--orange); }
+  @keyframes scroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+
+  /* ================= SECCIONES GENERALES ================= */
+  section {
+    padding: 4rem 1.5rem;
+    border-bottom: var(--border);
+    position: relative;
+  }
+  .container {
+    max-width: 1260px;
+    margin: 0 auto;
+  }
+  .sec-head {
+    text-align: center;
+    margin-bottom: 2.5rem;
+  }
+  .sec-tag {
+    display: inline-block;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.68rem;
+    padding: 0.42rem 0.85rem;
+    background: var(--ink);
+    color: var(--yellow);
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    margin-bottom: 0.8rem;
+    text-transform: uppercase;
+  }
+  .sec-head h2 {
+    font-size: clamp(2.2rem, 5vw, 3.8rem);
+    margin-bottom: 0.55rem;
+  }
+  .sec-head p {
+    font-size: 1.1rem;
+    max-width: 680px;
+    margin: 0 auto;
+    font-weight: 500;
+  }
+
+  /* ================= ARENA ARCADE EMBEBIDA (1280x720) ================= */
+  .play-sec {
+    background:
+      radial-gradient(circle at 50% 0%, rgba(63, 240, 255, 0.16), transparent 60%),
+      linear-gradient(180deg, #10164f 0%, #090d32 100%);
+    color: var(--paper);
+  }
+  .play-sec .sec-head h2 {
+    color: var(--yellow);
+    text-shadow: 4px 4px 0 var(--ink);
+  }
+  .arena-frame-wrap {
+    background: #0a0614;
+    border: 5px solid var(--yellow);
+    border-radius: 20px;
+    box-shadow: 12px 12px 0 var(--ink);
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    position: relative;
+  }
+  .arena-frame-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+  }
+  .arena-toolbar {
+    max-width: 1180px;
+    margin: 1rem auto 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    background: var(--paper);
+    color: var(--ink);
+    border: var(--border);
+    border-radius: 14px;
+    padding: 0.85rem 1.2rem;
+    box-shadow: var(--shadow);
+  }
+
+  /* ================= GRILLA DE TARJETAS 3D FLIP-CARDS (ROSTER) ================= */
+  .roster-sec {
+    background: var(--yellow);
+    background-image: radial-gradient(rgba(23, 20, 58, 0.09) 2px, transparent 2px);
+    background-size: 22px 22px;
+  }
+  .roster-sec .sec-head h2 {
+    color: var(--ink);
+    text-shadow: 4px 4px 0 var(--paper);
+  }
+  .roster-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 1.5rem;
+  }
+  .fcard {
+    perspective: 1200px;
+    min-height: 490px;
+    cursor: pointer;
+  }
+  .fcard-inner {
+    position: relative;
+    width: 100%;
+    min-height: 490px;
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.2, 0.85, 0.3, 1.05);
+  }
+  .fcard.flipped .fcard-inner {
+    transform: rotateY(180deg);
+  }
+  .fcard-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: var(--paper);
+    border: var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .fcard-back {
+    transform: rotateY(180deg);
+    background: var(--ink);
+    color: var(--paper);
+    padding: 1.25rem;
+    justify-content: space-between;
+  }
+  .fcard-stage {
+    height: 220px;
+    position: relative;
+    border-bottom: var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: linear-gradient(135deg, var(--c1, #1e56d9) 0%, var(--c2, #ffd23b) 100%);
+  }
+  .fcard-stage img.ref-photo {
+    height: 92%;
+    width: auto;
+    max-width: 92%;
+    object-fit: contain;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 4px 4px 0 var(--ink);
+    background: #141028;
+  }
+  .fcard-num {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: var(--ink);
+    color: var(--yellow);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.62rem;
+    padding: 0.3rem 0.55rem;
+    border-radius: 6px;
+  }
+  .fcard-role {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.54rem;
+    padding: 0.28rem 0.5rem;
+    border-radius: 6px;
+  }
+  .fcard-flip-hint {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    background: var(--yellow);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.52rem;
+    padding: 4px 7px;
+    border-radius: 6px;
+  }
+  .fcard-body {
+    padding: 1rem 1.15rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    flex: 1;
+  }
+  .fcard-name {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.55rem;
+    text-transform: uppercase;
+  }
+  .fcard-sub {
+    font-size: 0.85rem;
+    color: #4b4670;
+    font-weight: 700;
+  }
+  .fcard-quote {
+    background: var(--cream);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.84rem;
+    font-style: italic;
+    font-weight: 700;
+  }
+  .fcard-stats {
+    display: grid;
+    gap: 0.32rem;
+    margin-top: auto;
+  }
+  .sbar {
+    display: grid;
+    grid-template-columns: 78px 1fr;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.52rem;
+  }
+  .sbar .track {
+    height: 10px;
+    background: #e2dac2;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .sbar .fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--orange), var(--red));
+  }
+  .move-list {
+    list-style: none;
+    display: grid;
+    gap: 0.52rem;
+    margin: 0.6rem 0;
+  }
+  .move-list li {
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    padding: 0.48rem 0.65rem;
+    font-size: 0.82rem;
+  }
+  .move-list .cmd {
+    display: block;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.56rem;
+    color: var(--yellow);
+    margin-bottom: 3px;
+  }
+
+  /* ================= AUTOMATIZADOR DE PERSONAJES (FÁBRICA) ================= */
+  .factory-sec {
+    background: var(--green);
+    color: var(--paper);
+  }
+  .factory-sec .sec-head h2 {
+    color: var(--yellow);
+    text-shadow: 4px 4px 0 var(--ink);
+  }
+  .factory-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 1.8rem;
+    align-items: start;
+  }
+  .factory-card {
+    background: var(--paper);
+    color: var(--ink);
+    border: var(--border);
+    border-radius: 20px;
+    padding: 1.6rem;
+    box-shadow: var(--shadow-lg);
+  }
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.9rem;
+    margin-bottom: 0.85rem;
+  }
+  .form-field label {
+    display: block;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.58rem;
+    margin-bottom: 5px;
+    color: var(--ink);
+  }
+  .form-field input, .form-field select {
+    width: 100%;
+    padding: 0.62rem 0.75rem;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    font-family: inherit;
+    font-weight: 700;
+    background: var(--cream);
+  }
+
+  /* ================= QUIZ: ¿QUÉ LUCHADOR ERES? ================= */
+  .quiz-sec {
+    background: var(--purple);
+    color: var(--paper);
+  }
+  .quiz-box {
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--paper);
+    color: var(--ink);
+    border: var(--border);
+    border-radius: 20px;
+    padding: 1.8rem;
+    box-shadow: var(--shadow-lg);
+  }
+  .quiz-opts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+    margin-top: 1rem;
+  }
+  .quiz-opt {
+    font-family: 'Lilita One', cursive;
+    font-size: 1.1rem;
+    padding: 0.9rem 1rem;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    cursor: pointer;
+    text-align: left;
+    box-shadow: var(--shadow-sm);
+  }
+  .quiz-opt:hover {
+    background: var(--yellow);
+    transform: translate(-2px, -2px);
+  }
+
+  footer {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    font-size: 0.92rem;
+  }
+
+  @media (max-width: 920px) {
+    .hero-inner, .factory-grid { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    .quiz-opts, .form-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAVBAR FIJA ESTILO CONCHETUFIGHT -->
+<nav class="nav">
+  <a href="#top" class="nav-brand">
+    <span class="coin">NF</span>
+    <span>NIMBUS FIGHT</span>
+  </a>
+  <div class="nav-links">
+    <a href="#jugar-arena">Arena 1280×720</a>
+    <a href="#roster">Luchadores</a>
+    <a href="#fabrica">Automatizador</a>
+    <a href="#quiz">¿Qué Luchador Eres?</a>
+    <a href="jugar/index.html" class="cta">⚡ JUGAR PANTALLA COMPLETA</a>
+  </div>
+</nav>
+
+<!-- HERO CON GABINETE ARCADE 3D -->
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <div>
+      <div class="eyebrow">
+        <span class="dot"></span>
+        <span>EDICIÓN OFICIAL · LA PARODIA DE LOS CABROS · AMISTAD DESDE 2010</span>
+      </div>
+      <h1 class="display">
+        NIMBUS FIGHT
+        <span class="stroke">EL ARCADE 8-BIT DE NUESTRO GRUPO DE AMIGOS</span>
+      </h1>
+      <p class="hero-sub">
+        Parodia arcade 100% de nosotros mismos (juntos desde antes del 2010). Diseñado con motor canvas <strong>1280×720 a 60 FPS</strong>, música chiptune retro a 152 BPM, <strong>Poderes absurdos, combos de living, excusas legendarias de carrete, humillaciones épicas</strong> y nuestro amigo <strong>Luis Luis (#49)</strong> con su inseparable obsesión por la bicicleta gravel.
+      </p>
+      <div class="hero-ctas">
+        <a href="jugar/index.html" class="btn btn-primary">🕹️ ABRIR /JUGAR/ EN PANTALLA COMPLETA</a>
+        <a href="editor_escenarios.html" class="btn" style="background:#ffd23b;color:#17143a;border:3px solid #17143a;font-weight:bold;">🏛️ ESTUDIO DE ESCENARIOS</a>
+        <a href="#fabrica" class="btn btn-danger">🤖 AUTOMATIZAR PERSONAJE</a>
+      </div>
+    </div>
+
+    <!-- Gabinete Arcade 3D Interactivo -->
+    <div class="cabinet-stage">
+      <div class="cabinet">
+        <div class="cab-marquee">★ NIMBUS v3.0 · EDICIÓN CHILENA ★</div>
+        <div class="cab-bezel">
+          <div class="cab-screen">
+            <div class="cab-hud">
+              <div class="cab-hp"><i></i></div>
+              <div class="cab-ko">99</div>
+              <div class="cab-hp"><i style="width:62%;background:linear-gradient(90deg,#ff9a1f,#e8384f)"></i></div>
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:2px;">
+              <img src="jugar/assets/fighters/luisluis/luisluis-idle.png" alt="Luis Luis #49" style="height:105px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/nekevera/nekevera-idle.png" alt="El Neke Vera" style="height:102px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/paputo/paputo-idle.png" alt="El Paputo" style="height:102px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/rodri/rodri-idle.png" alt="El Rodri" style="height:124px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/pux/pux-idle.png" alt="Pux el Escaparates" style="height:102px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/inker69/inker69-idle.png" alt="Inker.69" style="height:100px;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/javi/javi-idle.png" alt="Javi" style="height:100px;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/benja/benja-idle.png" alt="Benja" style="height:100px;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(2px 2px 0 #17143a);" />
+              <img src="jugar/assets/fighters/ignacioflores/ignacioflores-idle.png" alt="Ignacio Patricio Flores Jimenez" style="height:102px;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(2px 2px 0 #17143a);" />
+            </div>
+            <div style="text-align:right;font-family:'Press Start 2P',monospace;font-size:0.36rem;color:#ffe14a;line-height:1.3;">
+              <div>LUIS LUIS #49</div>
+              <div style="color:#ff8c2a;">BENJA 🏀🩸</div>
+              <div style="color:#7dff9b;">IGNACIO FLORES ☕</div>
+              <div style="color:#ffd23b;">EL NEKE VERA 🦘</div>
+              <div style="color:#ff9ae0;">JAVI 🍔</div>
+              <div style="color:#ff8c2a;">EL PAPUTO 🥃</div>
+              <div style="color:#5fd746;">EL RODRI 💼</div>
+              <div style="color:#ffffff;">INKER.69 ✒️</div>
+              <div style="color:#7fe8ff;">PUX ESCAPARATES 📐💨</div>
+            </div>
+          </div>
+          <div class="cab-controls">
+            <div class="cab-stick"></div>
+            <div style="font-family:'Press Start 2P',monospace;font-size:0.52rem;color:#ffd23b;">INSERT COIN</div>
+            <div class="cab-btns">
+              <i style="background:#2b6fe0"></i>
+              <i style="background:#f0bd22"></i>
+              <i style="background:#ff3b4e"></i>
+              <i style="background:#3bb84a"></i>
+              <i style="background:#e3302d"></i>
+              <i style="background:#3ff0ff"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat">
+      <div class="num" id="statCount">6+</div>
+      <div class="lbl">LUCHADORES + FÁBRICA</div>
+    </div>
+    <div class="stat">
+      <div class="num">1280×720</div>
+      <div class="lbl">MOTOR ARCADE 60 FPS</div>
+    </div>
+    <div class="stat">
+      <div class="num">BICI #49</div>
+      <div class="lbl">APOYO GRAVEL (TECLA E / O)</div>
+    </div>
+    <div class="stat">
+      <div class="num">8-BIT</div>
+      <div class="lbl">CHIPTUNE LIBRE COPYRIGHT</div>
+    </div>
+  </div>
+</header>
+
+<!-- MARQUESINA 1 -->
+<div class="marquee">
+  <div class="marquee-track">
+    <span>★ NIMBUS FIGHT ★</span><span class="sep">◆</span>
+    <span>PROTAGONISTA: LUIS LUIS #49 (PARÍS-BREST-PARÍS)</span><span class="sep">◆</span>
+    <span>APOYO TERCERO: BICICLETA GRAVEL CON ALFORJAS [TECLA E / O / RB]</span><span class="sep">◆</span>
+    <span>ULTRA COMBO 3 BARRAS: ¡BREVET 1200 KM SIN DORMIR!</span><span class="sep">◆</span>
+    <span>REMATE FINAL: ¡DESCENSO A 110 KM/H (HECHO PEBRE)!</span><span class="sep">◆</span>
+    <span>★ NIMBUS FIGHT ★</span><span class="sep">◆</span>
+    <span>PROTAGONISTA: LUIS LUIS #49 (PARÍS-BREST-PARÍS)</span><span class="sep">◆</span>
+    <span>APOYO TERCERO: BICICLETA GRAVEL CON ALFORJAS [TECLA E / O / RB]</span>
+  </div>
+</div>
+
+<!-- SECCIÓN 1: ARENA ARCADE JUGABLE EMBEBIDA -->
+<section class="play-sec" id="jugar-arena">
+  <div class="container">
+    <div class="sec-head">
+      <span class="sec-tag">MOTOR CONCHETUFIGHT · /JUGAR/GAME.JS</span>
+      <h2 class="display">JUEGA AHORA MISMO EN LA ARENA 1280×720</h2>
+      <p>Haz clic dentro del arcade para enfocar el teclado. Soporta controles estilo ConchetuFight (<strong>WASD + F, V, G, B, R, E, L</strong>), controles del Generador (<strong>Flechas + U, I, J, K, O, L, Espacio</strong>) y mandos USB/Bluetooth.</p>
+    </div>
+
+    <div class="arena-frame-wrap">
+      <iframe id="arcadeIframe" src="jugar/index.html" title="NIMBUS FIGHT Arcade 1280x720" allow="autoplay; fullscreen; gamepad"></iframe>
+    </div>
+
+    <div class="arena-toolbar">
+      <div class="pixel" style="font-size:0.62rem;">
+        💡 TIP: PULSA <strong>[E]</strong> Ó <strong>[O]</strong> EN PELEA PARA INVOCAR LA <strong>BICICLETA GRAVEL #49</strong> DE LUIS LUIS.
+      </div>
+      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+        <button class="btn btn-primary" style="font-size:0.95rem;padding:0.55rem 1rem;" onclick="document.getElementById('arcadeIframe').contentWindow.focus()">🎯 ENFOCAR CONTROLES</button>
+        <a href="jugar/index.html" class="btn btn-danger" style="font-size:0.95rem;padding:0.55rem 1rem;">⛶ ABRIR EN PANTALLA COMPLETA</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECCIÓN 2: ROSTER DE LUCHADORES CON TARJETAS 3D GIRATORIAS -->
+<section class="roster-sec" id="roster">
+  <div class="container">
+    <div class="sec-head">
+      <span class="sec-tag">HAZ CLIC EN CUALQUIER CARTA PARA VER SUS PODERES Y COMANDOS</span>
+      <h2 class="display">PLANTEL DE LUCHADORES DE NIMBUS FIGHT</h2>
+      <p>Encabezados por <strong>Luis Luis (#49)</strong> — generado directamente desde la carpeta <code>Referencias Personajes</code> junto a su inseparable bicicleta gravel.</p>
+    </div>
+
+    <div class="roster-grid" id="rosterGrid"></div>
+  </div>
+</section>
+
+<!-- MARQUESINA 2 -->
+<div class="marquee">
+  <div class="marquee-track">
+    <span>🤖 AUTOMATIZACIÓN DE PERSONAJES CONECTADA A 'REFERENCIAS PERSONAJES/'</span><span class="sep">◆</span>
+    <span>SUBE UNA FOTO O EJECUTA 'node auto_generar_personajes.js'</span><span class="sep">◆</span>
+    <span>CADA LUCHADOR RECIBE PODER, SÚPER, ULTRA, APOYO TERCERO Y REMATE ¡HECHO PEBRE!</span><span class="sep">◆</span>
+    <span>🤖 AUTOMATIZACIÓN DE PERSONAJES CONECTADA A 'REFERENCIAS PERSONAJES/'</span>
+  </div>
+</div>
+
+<!-- SECCIÓN 3: FÁBRICA AUTOMÁTICA DE PERSONAJES -->
+<section class="factory-sec" id="fabrica">
+  <div class="container">
+    <div class="sec-head">
+      <span class="sec-tag">PIPELINE AUTOMATIZADO · WEB + CLI NODE.JS</span>
+      <h2 class="display">FÁBRICA AUTOMÁTICA DE PERSONAJES</h2>
+      <p>Sube cualquier foto desde <code>Referencias Personajes/</code> (o desde tu equipo): el generador extrae su paleta dominante y crea al instante su luchador 8-bit con Poder, Súper, Ultra, Apoyo Tercero y Remate Final tanto aquí como en <code>jugar/game.js</code>.</p>
+    </div>
+
+    <div class="factory-grid">
+      <form class="factory-card" id="landingCreatorForm">
+        <h3 class="display" style="font-size:1.7rem;margin-bottom:0.9rem;">⚡ GENERAR NUEVO LUCHADOR</h3>
+        <div class="form-row">
+          <div class="form-field">
+            <label>NOMBRE DEL LUCHADOR</label>
+            <input type="text" id="lfName" required placeholder="Ej: Mati Gravel / Sofía Sprint" />
+          </div>
+          <div class="form-field">
+            <label>APODO / TÍTULO DE RUTA</label>
+            <input type="text" id="lfTitle" placeholder="Ej: El Rey del Adoquín #77" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label>NÚMERO DE CASCO / PLACA</label>
+            <input type="text" id="lfBadge" value="77" maxlength="4" />
+          </div>
+          <div class="form-field">
+            <label>FOTO DE REFERENCIA (AUTO-PALETA)</label>
+            <input type="file" id="lfPhoto" accept="image/*" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label>COLOR MAILLOT PRINCIPAL</label>
+            <input type="color" id="lfColor1" value="#1e56d9" style="height:44px;" />
+          </div>
+          <div class="form-field">
+            <label>COLOR SECUNDARIO / CASCO</label>
+            <input type="color" id="lfColor2" value="#e8384f" style="height:44px;" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label>PODER ESPECIAL (1 BARRA · R)</label>
+            <input type="text" id="lfSpecial" value="¡BIDONAZO TURBO!" />
+          </div>
+          <div class="form-field">
+            <label>SUPERPODER (2 BARRAS · ←+R)</label>
+            <input type="text" id="lfSuper" value="¡SPRINT DE 900 WATTS!" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label>ULTRA COMBO (3 BARRAS · L)</label>
+            <input type="text" id="lfUltra" value="¡BREVET 1200K SIN DORMIR!" />
+          </div>
+          <div class="form-field">
+            <label>APOYO TERCERO (TECLA E / O)</label>
+            <input type="text" id="lfAssist" value="BICICLETA GRAVEL CON ALFORJAS" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label>REMATE FINAL (¡HECHO PEBRE!)</label>
+            <input type="text" id="lfFatal" value="DESCENSO A 110 KM/H" />
+          </div>
+          <div class="form-field">
+            <label>GRITO DE GUERRA (VOZ)</label>
+            <input type="text" id="lfQuote" value="¡Nos vemos en la cima, sin poner pie en tierra!" />
+          </div>
+        </div>
+        <div style="display:flex;gap:0.8rem;flex-wrap:wrap;margin-top:0.8rem;">
+          <button type="submit" class="btn btn-primary" style="font-size:1.05rem;">🚀 INYECTAR AL JUEGO Y AL ROSTER</button>
+          <button type="button" class="btn btn-secondary" style="font-size:0.95rem;" id="btnAutoFill">🎲 AUTOCOMPLETAR PODERES</button>
+        </div>
+      </form>
+
+      <div class="factory-card">
+        <h3 class="display" style="font-size:1.7rem;margin-bottom:0.8rem;">📂 AUTOMATIZACIÓN POR CARPETA (CLI)</h3>
+        <p style="margin-bottom:0.9rem;">
+          Además del creador interactivo, el proyecto incluye el script automático <code>auto_generar_personajes.js</code> que escanea todas las imágenes dentro de <code>Referencias Personajes/</code> y genera sus luchadores sin intervención manual:
+        </p>
+        <pre style="background:#141028;color:#3ff0ff;padding:1rem;border-radius:12px;border:3px solid var(--ink);font-family:'Press Start 2P',monospace;font-size:0.6rem;overflow-x:auto;line-height:1.8;">node auto_generar_personajes.js</pre>
+        <ul style="margin-top:1rem;padding-left:1.2rem;display:grid;gap:0.5rem;font-weight:600;">
+          <li>Detecta <code>Captura de pantalla 2026-11-09 180534.png</code> como <strong>Luis Luis (#49)</strong> con su jersey PBP y su bicicleta gravel Giant con alforjas.</li>
+          <li>Cualquier nueva imagen que guardes en <code>Referencias Personajes/</code> se convierte automáticamente en un luchador con estadísticas, poderes, súper, ultra, asistencia y remate final.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECCIÓN 4: TEST INTERACTIVO "¿QUÉ LUCHADOR ERES?" -->
+<section class="quiz-sec" id="quiz">
+  <div class="container">
+    <div class="sec-head">
+      <span class="sec-tag">TEST INTERACTIVO ESTILO CONCHETUFIGHT</span>
+      <h2 class="display" style="color:var(--yellow);text-shadow:4px 4px 0 var(--ink);">¿QUÉ LUCHADOR DE NIMBUS FIGHT ERES?</h2>
+      <p>Responde 1 pregunta de ruta y descubre tu alter-ego oficial para entrar a la arena.</p>
+    </div>
+
+    <div class="quiz-box" id="quizBox">
+      <h3 class="display" style="font-size:1.65rem;">EN UN CARRETE DEL GRUPO A LAS 2 AM, TÚ...</h3>
+      <div class="quiz-opts">
+        <button class="quiz-opt" onclick="showQuizResult('luisluis')">🚴‍♂️ Me pongo la lycra, me como 3 choripanes y digo que mañana pedaleo 400 km.</button>
+        <button class="quiz-opt" onclick="showQuizResult('paranoia')">🎙️ Llego con la media caña directo del after office con los del Clinic, pregunto si no es trampa y voy al cumple de la Chofa.</button>
+        <button class="quiz-opt" onclick="showQuizResult('pux')">💨 Tiro una bomba de humo, me subo al auto sin despedirme y me voy a ver a la Cato en el sillón.</button>
+        <button class="quiz-opt" onclick="showQuizResult('benja')">🏀 Me cambio la ropa pa hacer una clavada y termino rompiéndome los dientes contra el aro.</button>
+      </div>
+      <div id="quizResult" style="margin-top:1.2rem;display:none;background:var(--yellow);border:3px solid var(--ink);border-radius:14px;padding:1rem;"></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p class="display" style="font-size:1.5rem;color:var(--yellow);margin-bottom:0.4rem;">NIMBUS FIGHT · LA PARODIA DE LOS CABROS (2010)</p>
+  <p>El juego arcade de amigos de toda la vida. Diseñado con motor canvas retro 100% local y cero seriedad.</p>
+</footer>
+
+<script>
+  const BASE_FIGHTERS = [
+    {
+      id: "luisluis",
+      name: "LUIS LUIS #49",
+      title: "EL CLETERO DE LA MADRUGADA (#49)",
+      badge: "#49",
+      role: "GRAVEL + CHALECO REFLECTANTE",
+      c1: "#1e56d9",
+      c2: "#e8384f",
+      photo: "jugar/assets/fighters/luisluis/luisluis-portrait.png",
+      quote: "¡Wena cabros! ¿Quién lleva el carbón que yo vengo en cleta! 🚲",
+      stats: { vel: 92, pwr: 95, tec: 94 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡BIDONAZO CON MALICIA!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡ATROPELLO EN LA CLETA #49!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡LA MEDIA VOLÁ EN RUTA 68!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡MODO FROZONO (10s · DAÑO x1.3)!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TIRADO EN LA BERMA A LAS 3 AM!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡HECHO PEBRE EN PLATO GRANDE!"]
+      ]
+    },
+    {
+      id: "benja",
+      name: "BENJA",
+      title: "EL CLAVADOR SIN DIENTES",
+      badge: "🏀",
+      role: "CANCHA DE BASKET + BAÑO DE SANGRE",
+      c1: "#a87642",
+      c2: "#ff3b4e",
+      photo: "jugar/assets/fighters/benja/benja-portrait.png",
+      quote: "¡Prepárate compadre que hoy día hay clavada con sangre y todo! 🏀🩸",
+      stats: { vel: 93, pwr: 96, tec: 91 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡BALONAZO EN LLAMAS!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡PASE BOMBA INCENDIARIO!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡REBOTE SANGRIENTO!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡CANCHA DE BASKET + CLAVADA ROMPEDIENTES!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡SIN PALETAS EN EL ARO!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡BAÑO DE SANGRE EN LA TABLA!"]
+      ]
+    },
+    {
+      id: "ignacioflores",
+      name: "IGNACIO PATRICIO FLORES JIMENEZ",
+      title: "EL GALÁN DEL MULLET Y EL CAFECITO",
+      badge: "☕",
+      role: "CAFÉ HELADO PA' LA CAÑA + BUZO VERDE",
+      c1: "#1f5c3a",
+      c2: "#ffd23b",
+      photo: "jugar/assets/fighters/ignacioflores/ignacioflores-portrait.png",
+      quote: "¡Cuidado con el tazón weón, que este café me está salvando la caña! ☕",
+      stats: { vel: 91, pwr: 96, tec: 93 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡CAFÉ HELADO CON MALICIA!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡TERMO DE CAFÉ HIRVIENDO!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡RÁFAGA DE CAFECITOS PA' LA CAÑA!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡DESAYUNO DE CAMPEONES A PURO COMBO!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE DEJÓ PAGANDO CON EL BIGOTE!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡QUEMADO CON CAFÉ Y AL SUELO!"]
+      ]
+    },
+    {
+      id: "nekevera",
+      name: "EL NEKE VERA",
+      title: "EL DEL BUCKET HAT Y EL CANGURO",
+      badge: "🦘",
+      role: "LOLITA EDITORES + CANGURO BOXEADOR",
+      c1: "#1f2c4d",
+      c2: "#e8384f",
+      photo: "jugar/assets/fighters/nekevera/nekevera-portrait.png",
+      quote: "¡Silbo dos veces y mi canguro te manda a dormir de un cornete! 🦘",
+      stats: { vel: 93, pwr: 95, tec: 94 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡LATAZO DE LOLITA AL HOCICO!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡EL CANGURO BOXEADOR!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡PATADA VOLADORA CON BUCKET HAT!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡SILBIDO Y LLUVIA DEL CANGURO!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE MANDÓ A LA LONA EL CANGURO!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡NOCAUT EN EL PRIMER ROUND!"]
+      ]
+    },
+    {
+      id: "javi",
+      name: "JAVI",
+      title: "LA REINA DE LA HAMBURGUESA",
+      badge: "🍔",
+      voiceFemale: true,
+      role: "YO ABRO LOS PANES + UPPERCUT",
+      c1: "#6a1b4d",
+      c2: "#ff9ae0",
+      photo: "jugar/assets/fighters/javi/javi-portrait.png",
+      quote: "¡Tranqui cabros, yo abro los panes y ustedes ponen la carne! 🍔",
+      stats: { vel: 94, pwr: 94, tec: 95 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡YO ABRO LOS PANES!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡PAN CALENTITO AL HOCICO!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡YO ABRO LOS PANES (DOBLE QUESO)!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡YO ABRO LOS PANES Y TE HAGO HAMBURGUESA!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE METIÓ ENTRE LOS PANES!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡HAMBURGUESA COMPLETA PA' LA CASA!"]
+      ]
+    },
+    {
+      id: "paputo",
+      name: "EL PAPUTO",
+      title: "EL REY DEL PISCO Y EL HUMO VERDE",
+      badge: "🥃",
+      role: "PISCO STRIKE + GREEN SMOKE STRIKE",
+      c1: "#9c2612",
+      c2: "#39ff6a",
+      photo: "jugar/assets/fighters/paputo/paputo-portrait.png",
+      quote: "¡Si me hacen toser les tiro el Green Smoke Strike en la cara! 💨",
+      stats: { vel: 92, pwr: 97, tec: 94 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡PISCO STRIKE AL HOCICO!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡NUBE DE HUMO VERDE!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡BOTELLAZO DE PISCO CON MALICIA!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡GREEN SMOKE STRIKE!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE AHOGÓ CON EL COUGH VERDE!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡GREEN SMOKE STRIKE MORTAL!"]
+      ]
+    },
+    {
+      id: "rodri",
+      name: "EL RODRI",
+      title: "EL BUSINESSMAN MÁS RESUELTO DEL GRUPO",
+      badge: "💼",
+      role: "MONEY RAIN + BRIEFCASE SLAM (EL MÁS ALTO)",
+      c1: "#14223d",
+      c2: "#5fd746",
+      photo: "jugar/assets/fighters/rodri/rodri-portrait.png",
+      quote: "¡Tranqui cabros, ya tengo la reserva, el estacionamiento y la cuota lista! 💼",
+      stats: { vel: 91, pwr: 98, tec: 97 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡LLUVIA DE DÓLARES (MONEY RAIN)!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡TRANSFERENCIA EN DÓLARES!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡MALETINAZO EJECUTIVO (BRIEFCASE SLAM)!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡CIERRE DE CONTRATO MILLONARIO!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE COMPRÓ EL PASE Y PA' LA CASA!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡LIQUIDACIÓN TOTAL CON EL MALETÍN!"]
+      ]
+    },
+    {
+      id: "inker69",
+      name: "INKER.69",
+      title: "EL ILUSTRADOR DEL PATINETE ELÉCTRICO",
+      badge: "✒️",
+      role: "SCOOTER DASH + ILLUSTRATOR MODE",
+      c1: "#1c3824",
+      c2: "#3ff0ff",
+      photo: "jugar/assets/fighters/inker69/inker69-portrait.png",
+      quote: "¡Te borro del mapa con un Ctrl+Z en Modo Illustrator! ✒️",
+      stats: { vel: 96, pwr: 94, tec: 97 },
+      moves: [
+        ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡SALPICADURA DE TINTA VECTORIAL!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡ATROPELLO EN PATINETE ELÉCTRICO!"],
+        ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡STYLUS SLAM CON TINTA NEGRA!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡MODO ILLUSTRATOR · CTRL+Z!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE BORRÓ LA CAPA DE UN TRAZO!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡EXPORTADO EN BAJA RESOLUCIÓN!"]
+      ]
+    },
+    {
+      id: "pux",
+      name: "PUX EL ESCAPARATES",
+      title: "ARQUITECTO · TINDER & BOMBA DE HUMO",
+      badge: "📐",
+      role: "AUTO EN SEGUNDO PLANO + 2 MILFs",
+      c1: "#1b2840",
+      c2: "#ff4e9b",
+      photo: "jugar/assets/fighters/pux/pux-portrait.png",
+      quote: "¡Me voy en bomba de humo a ver a la Cato con pingüinos mientras mis 2 MILFs reparten besos! 💨❄️🐧",
+      stats: { vel: 95, pwr: 94, tec: 98 },
+      moves: [
+        ["[RT]  (O TECLA R)", "PODER: ¡BOMBA DE HUMO EN TODO EL ESCENARIO!"],
+        ["← + [RT]  (2 BARRAS · ESPACIO)", "AUTO EN SEGUNDO PLANO (ELEVA A LOS RIVALES)"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡LAS 2 MILFs DE TINDER!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡SILLÓN VIENDO LA UC POLAR + BESOS MILF!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡SE FUE SIN DESPEDIRSE!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡CORAZÓN CONGELADO A -20°C!"]
+      ]
+    },
+    {
+      id: "paranoia",
+      name: "RODRIGO PARANOIA",
+      title: "PERIODISTA ESCÉPTICO · AMIGO DE SUS AMIGOS",
+      badge: "🎙️",
+      role: "MODO CONDÓN + FLASH DE PRENSA",
+      c1: "#2c3554",
+      c2: "#ff9ae0",
+      photo: "jugar/assets/fighters/paranoia/paranoia-portrait.png",
+      quote: "¡Weón la media caña! Voy al cumple de la Chofa después del after office con los del Clinic... ¡SAPEE! 🎙️",
+      stats: { vel: 93, pwr: 95, tec: 94 },
+      moves: [
+        ["↓ ↘ → + [X]  (O TECLA R)", "PODER: ¡FLASH CEGADOR DE PRENSA!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡AFTER OFFICE CON LOS DEL CLINIC!"],
+        ["← + [RT]  (2 BARRAS · ESPACIO)", "SÚPER: ¡CRISIS DE PARANOIA EN VIVO!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡LOS DEJAMOS CONDÓN RODRIGO PARANOIA!"],
+        ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡SE FUE CON LOS DEL CLINIC!"],
+        ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡SAPEE! ¡ENTREVISTA CON LA MEDIA CAÑA!"]
+      ]
+    },
+    {
+      id: "simone",
+      name: "SIMONE DE PARÍS",
+      title: "JEFE FINAL · MALABARISTA ARTISTA EN COMBI",
+      badge: "🎪",
+      role: "JEFE FINAL MODO HISTORIA (PARÍS CRÍTICO)",
+      secretBoss: true,
+      c1: "#4a0f22",
+      c2: "#ffd23b",
+      photo: "jugar/assets/fighters/simone/simone-portrait.png",
+      quote: "¡Diez años en París viviendo del arte y la combi, mon ami! 🎪🥐🐌",
+      stats: { vel: 97, pwr: 99, tec: 98 },
+      moves: [
+        ["↓ ↘ → + [X]  (O TECLA R)", "PODER: ¡BAGUETTE TOSS & CLAVAS!"],
+        ["[RB]  (TECLA E / O)", "APOYO: ¡LA COMBI ARTÍSTICA DE PARÍS!"],
+        ["← + [RT]  (2 BARRAS)", "SÚPER: ¡SUPER SNAIL LICK (¡SLURP!) 🐌!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡CIRCO CRÍTICO DE PARÍS EN LLAMAS!"],
+        ["↓ ↓ + [Y]   (EN ¡ACABA CON ÉL!)", "REMATE: ¡ATROPELLO BOHEMIO EN COMBI!"]
+      ]
+    }
+  ];
+
+  function speakQuote(txt, isFemale = false) {
+    if (!("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt);
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const esVoices = voices.filter((v) => /^es/i.test(v.lang || ""));
+      if (isFemale && esVoices.length) {
+        const femRe = /sabina|helena|laura|paulina|monica|mónica|paloma|camila|sofia|sofía|valentina|maria|maría|elena|lucia|lucía|female|mujer|natural/i;
+        const maleRe = /pablo|raul|raúl|jorge|diego|carlos|enrique|miguel|alvaro|álvaro|male|hombre/i;
+        u.voice = esVoices.find((v) => femRe.test(v.name || "")) || esVoices.find((v) => !maleRe.test(v.name || "")) || esVoices[0];
+      }
+      u.lang = (u.voice && u.voice.lang) || "es-CL";
+      u.pitch = isFemale ? 1.4 : 1.0;
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function getCustomFighters() {
+    try {
+      return JSON.parse(localStorage.getItem("nimbus_custom_fighters") || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function renderRoster() {
+    const customs = getCustomFighters().map((c) => ({
+      id: c.id,
+      name: c.name,
+      title: c.title || "RETADOR PERSONALIZADO",
+      badge: "#" + (c.badgeNum || "99"),
+      role: "CREADO CON FÁBRICA",
+      c1: c.color1 || "#1e56d9",
+      c2: c.color2 || "#e8384f",
+      photo: c.photoDataUrl || null,
+      quote: c.quote || "¡Listo para la pelea en Nimbus Fight!",
+      stats: { vel: 90, pwr: 92, tec: 91 },
+      moves: [
+        ["↓ ↘ → + [X]  (O R)", "PODER: " + (c.specialName || "¡ATAQUE DE RUTA!")],
+        ["[RB]  (TECLA E / O)", "APOYO: " + (c.assistName || "BICICLETA GRAVEL")],
+        ["← + [RT]  (2 BARRAS)", "SÚPER: " + (c.superName || "¡SPRINT DEMOLEDOR!")],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: " + (c.ultraName || "¡ULTRA COMBO!")],
+        ["↓ ↓ + [Y]   (EN ¡ACABA CON ÉL!)", "REMATE: " + (c.fatalName || "¡HECHO PEBRE!")]
+      ]
+    }));
+
+    let simoneUnlocked = false;
+    try { simoneUnlocked = localStorage.getItem("nimbus_simone_unlocked") === "1"; } catch (e) {}
+    const all = [...BASE_FIGHTERS, ...customs];
+    document.getElementById("statCount").textContent = all.length;
+    const grid = document.getElementById("rosterGrid");
+    grid.innerHTML = all
+      .map((f) => {
+        const locked = !!(f.secretBoss && !simoneUnlocked);
+        const stageStyle = locked
+          ? "--c1:#2c303a;--c2:#525866;filter:grayscale(100%);"
+          : `--c1:${f.c1};--c2:${f.c2};`;
+        const imgHtml = f.photo
+          ? `<img class="ref-photo" src="${f.photo}" alt="${locked ? "Secreto" : f.name}" style="${locked ? "filter:grayscale(100%) brightness(0.28);" : ""}" />`
+          : `<div class="display" style="font-size:4.2rem;color:#fff;text-shadow:4px 4px 0 #17143a;">${f.badge}</div>`;
+        return `
+      <article class="fcard" onclick="${locked ? "" : "this.classList.toggle('flipped')"}" style="${locked ? "filter:grayscale(100%);opacity:0.88;cursor:not-allowed;" : ""}">
+        <div class="fcard-inner">
+          <div class="fcard-face fcard-front">
+            <div class="fcard-stage" style="${stageStyle}">
+              <span class="fcard-num">${locked ? "🔒" : f.badge}</span>
+              <span class="fcard-role">${locked ? "SECRETO · MODO HISTORIA" : f.role}</span>
+              ${imgHtml}
+              <span class="fcard-flip-hint">${locked ? "🔒 JEFE FINAL" : "↻ VER PODERES"}</span>
+            </div>
+            <div class="fcard-body">
+              <div class="fcard-name">${locked ? "??? · JEFE FINAL SECRETO" : f.name}</div>
+              <div class="fcard-sub">${locked ? "LLEGA AL FINAL DEL MODO HISTORIA PARA DESBLOQUEAR" : f.title}</div>
+              <div class="fcard-quote">"${locked ? "Vive en Francia hace 10 años... alcanza el combate final de la campaña para revelarlo." : f.quote}"</div>
+              ${locked ? "" : `<button type="button" class="btn btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.7rem;" onclick="event.stopPropagation();speakQuote('${f.quote.replace(/'/g, "")}', ${!!f.voiceFemale})">🔊 ESCUCHAR FRASE</button>`}
+              <div class="fcard-stats">
+                <div class="sbar"><span>VELOCIDAD</span><div class="track"><div class="fill" style="width:${locked ? 100 : f.stats.vel}%"></div></div></div>
+                <div class="sbar"><span>POTENCIA</span><div class="track"><div class="fill" style="width:${locked ? 100 : f.stats.pwr}%"></div></div></div>
+                <div class="sbar"><span>TÉCNICA</span><div class="track"><div class="fill" style="width:${locked ? 100 : f.stats.tec}%"></div></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="fcard-face fcard-back">
+            <div>
+              <div class="display" style="font-size:1.5rem;color:var(--yellow);">${f.name} · COMANDOS</div>
+              <ul class="move-list">
+                ${f.moves.map((m) => `<li><span class="cmd">${m[0]}</span><strong>${m[1]}</strong></li>`).join("")}
+              </ul>
+            </div>
+            <div class="pixel" style="font-size:0.55rem;color:var(--cyan);text-align:center;">HAZ CLIC PARA VOLVER AL FRENTE</div>
+          </div>
+        </div>
+      </article>`;
+      })
+      .join("");
+  }
+
+  renderRoster();
+
+  // Extractor de paleta automática al subir foto en la Fábrica
+  let uploadedPhotoData = null;
+  document.getElementById("lfPhoto").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      uploadedPhotoData = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement("canvas");
+        cv.width = 24;
+        cv.height = 24;
+        const c = cv.getContext("2d");
+        c.drawImage(img, 0, 0, 24, 24);
+        const d = c.getImageData(6, 6, 12, 12).data;
+        let r = 0, g = 0, b = 0, cnt = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          r += d[i]; g += d[i + 1]; b += d[i + 2]; cnt++;
+        }
+        const hex = "#" + [r / cnt, g / cnt, b / cnt].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+        document.getElementById("lfColor1").value = hex;
+      };
+      img.src = uploadedPhotoData;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("btnAutoFill").addEventListener("click", () => {
+    const specials = ["¡CHORIPÁN HIRVIENDO VOLADOR!", "¡AUDIO DE WHATSAPP DE 7 MINUTOS!", "¡LATA DE PISCOLA TIBIA!", "¡CONTROL GENÉRICO VOLADOR!"];
+    const supers = ["¡EXCUSA DE ME QUEDÉ DORMIDO!", "¡CARNE ARREBATADA!", "¡PANTALLAZO DEL GRUPO SACADO DE CONTEXTO!"];
+    const ultras = ["¡ULTRA: BULLYING COLECTIVO 2010!", "¡ULTRA: APAGÓN DE TELE EN EL SILLÓN!", "¡ULTRA: DESCONECTÓ LA TELE POR PICOTA!"];
+    const assists = ["LATA DE CRISTAL TIBIA", "EL COMPADRE QUE LLEGA 4 HORAS TARDE", "BICICLETA GRAVEL #49 CON ALFORJAS", "PERRO DEL ASADO"];
+    document.getElementById("lfSpecial").value = specials[Math.floor(Math.random() * specials.length)];
+    document.getElementById("lfSuper").value = supers[Math.floor(Math.random() * supers.length)];
+    document.getElementById("lfUltra").value = ultras[Math.floor(Math.random() * ultras.length)];
+    document.getElementById("lfAssist").value = assists[Math.floor(Math.random() * assists.length)];
+  });
+
+  document.getElementById("landingCreatorForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const name = document.getElementById("lfName").value.trim() || "NUEVO AMIGO";
+    const custom = {
+      id: "custom_" + Date.now(),
+      name,
+      short: name.slice(0, 12),
+      title: document.getElementById("lfTitle").value.trim() || "EL TERROR DEL ASADO",
+      badgeNum: document.getElementById("lfBadge").value.trim() || "10",
+      style: "brawler",
+      color1: document.getElementById("lfColor1").value,
+      color2: document.getElementById("lfColor2").value,
+      specialName: document.getElementById("lfSpecial").value,
+      superName: document.getElementById("lfSuper").value,
+      ultraName: document.getElementById("lfUltra").value,
+      assistName: document.getElementById("lfAssist").value,
+      fatalName: document.getElementById("lfFatal").value,
+      quote: document.getElementById("lfQuote").value,
+      photoDataUrl: uploadedPhotoData
+    };
+    const list = getCustomFighters();
+    list.push(custom);
+    localStorage.setItem("nimbus_custom_fighters", JSON.stringify(list));
+    renderRoster();
+    // Recargar el iframe del juego para que cargue inmediatamente el nuevo luchador
+    const ifr = document.getElementById("arcadeIframe");
+    if (ifr) ifr.src = "jugar/index.html?t=" + Date.now();
+    window.location.hash = "#roster";
+  });
+
+  function showQuizResult(key) {
+    const f = BASE_FIGHTERS.find((x) => x.id === key) || BASE_FIGHTERS[0];
+    const box = document.getElementById("quizResult");
+    box.style.display = "block";
+    box.innerHTML = `
+      <div class="display" style="font-size:1.6rem;">¡ERES ${f.name} (${f.title})!</div>
+      <p style="margin:0.4rem 0;font-weight:700;">"${f.quote}"</p>
+      <a href="jugar/index.html" class="btn btn-danger" style="font-size:0.95rem;padding:0.5rem 1rem;margin-top:0.4rem;">🕹️ ENTRAR A PELEAR CON ${f.name}</a>
+    `;
+  }
+</script>
+</body>
+</html>
