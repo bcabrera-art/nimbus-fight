@@ -42,25 +42,31 @@
       }
       .top-portal-bar {
         position: fixed;
-        top: 10px;
-        left: 12px;
+        top: 6px;
+        right: 10px;
+        left: auto;
         z-index: 40;
         display: flex;
-        gap: 8px;
+        gap: 6px;
         align-items: center;
         pointer-events: auto;
+        opacity: 0.92;
+        transition: opacity 0.12s ease;
+      }
+      .top-portal-bar:hover {
+        opacity: 1;
       }
       .portal-pill {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 7px 11px;
+        gap: 5px;
+        padding: 5px 9px;
         background: #f4c84a;
         color: #17143a;
         border: 3px solid #17143a;
         box-shadow: 3px 3px 0 #17143a;
         font-family: "Press Start 2P", monospace;
-        font-size: 9px;
+        font-size: 8px;
         text-decoration: none;
         cursor: pointer;
         transition: transform 0.08s ease;
@@ -80,9 +86,10 @@
       @media (max-height: 500px) {
         .top-portal-bar {
           top: 4px;
-          left: 6px;
+          right: 6px;
+          left: auto;
           transform: scale(0.82);
-          transform-origin: top left;
+          transform-origin: top right;
         }
       }
       /* preload fonts so canvas can use them immediately */

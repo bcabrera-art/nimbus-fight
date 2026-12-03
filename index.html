@@ -1129,7 +1129,7 @@
         ["↓ ↘ → + [X]  (TECLA F / U)", "PODER: ¡CAFÉ HELADO CON MALICIA!"],
         ["[RB]  (TECLA E / O)", "APOYO: ¡TERMO DE CAFÉ HIRVIENDO!"],
         ["← + [RT]  (2 BARRAS · R)", "SUPERPODER: ¡RÁFAGA DE CAFECITOS PA' LA CAÑA!"],
-        ["[RT]  (3 BARRAS · L)", "ULTRA COMBO: ¡DESAYUNO DE CAMPEONES A PURO COMBO!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡BATINEITOR! (¿SALE BATIDO?)"],
         ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE DEJÓ PAGANDO CON EL BIGOTE!"],
         ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡QUEMADO CON CAFÉ Y AL SUELO!"]
       ]
@@ -1316,17 +1316,41 @@
     } catch (e) {}
   }
 
+  function isBlockedCustomFighter(c) {
+    if (!c) return false;
+    const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return norm(c.name) === "mati putoi" || norm(c.short) === "mati putoi";
+  }
+
   function getCustomFighters() {
     try {
-      return JSON.parse(localStorage.getItem("nimbus_custom_fighters") || "[]");
+      const raw = localStorage.getItem("nimbus_custom_fighters") || "[]";
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      const cleaned = list.filter((c) => !isBlockedCustomFighter(c));
+      if (cleaned.length !== list.length) {
+        localStorage.setItem("nimbus_custom_fighters", JSON.stringify(cleaned));
+      }
+      return cleaned;
     } catch (e) {
       return [];
     }
   }
 
+  window.deleteCustomFighterFromPortal = function (id) {
+    try {
+      const list = getCustomFighters().filter((c) => String(c.id) !== String(id));
+      localStorage.setItem("nimbus_custom_fighters", JSON.stringify(list));
+    } catch (e) {}
+    renderRoster();
+    const ifr = document.getElementById("arcadeIframe");
+    if (ifr) ifr.src = "jugar/index.html?t=" + Date.now();
+  };
+
   function renderRoster() {
     const customs = getCustomFighters().map((c) => ({
       id: c.id,
+      isCustom: true,
       name: c.name,
       title: c.title || "RETADOR PERSONALIZADO",
       badge: "#" + (c.badgeNum || "99"),
@@ -1359,6 +1383,10 @@
         const imgHtml = f.photo
           ? `<img class="ref-photo" src="${f.photo}" alt="${locked ? "Secreto" : f.name}" style="${locked ? "filter:grayscale(100%) brightness(0.28);" : ""}" />`
           : `<div class="display" style="font-size:4.2rem;color:#fff;text-shadow:4px 4px 0 #17143a;">${f.badge}</div>`;
+        const safeId = String(f.id || "").replace(/'/g, "\\'");
+        const delBtnHtml = f.isCustom
+          ? `<button type="button" class="btn btn-danger" style="font-size:0.72rem;padding:0.32rem 0.65rem;margin-left:0.35rem;" onclick="event.stopPropagation();deleteCustomFighterFromPortal('${safeId}')">🗑️ ELIMINAR</button>`
+          : "";
         return `
       <article class="fcard" onclick="${locked ? "" : "this.classList.toggle('flipped')"}" style="${locked ? "filter:grayscale(100%);opacity:0.88;cursor:not-allowed;" : ""}">
         <div class="fcard-inner">
@@ -1373,7 +1401,7 @@
               <div class="fcard-name">${locked ? "??? · JEFE FINAL SECRETO" : f.name}</div>
               <div class="fcard-sub">${locked ? "LLEGA AL FINAL DEL MODO HISTORIA PARA DESBLOQUEAR" : f.title}</div>
               <div class="fcard-quote">"${locked ? "Vive en Francia hace 10 años... alcanza el combate final de la campaña para revelarlo." : f.quote}"</div>
-              ${locked ? "" : `<button type="button" class="btn btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.7rem;" onclick="event.stopPropagation();speakQuote('${f.quote.replace(/'/g, "")}', ${!!f.voiceFemale})">🔊 ESCUCHAR FRASE</button>`}
+              ${locked ? "" : `<div style="display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;"><button type="button" class="btn btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.7rem;" onclick="event.stopPropagation();speakQuote('${f.quote.replace(/'/g, "")}', ${!!f.voiceFemale})">🔊 ESCUCHAR FRASE</button>${delBtnHtml}</div>`}
               <div class="fcard-stats">
                 <div class="sbar"><span>VELOCIDAD</span><div class="track"><div class="fill" style="width:${locked ? 100 : f.stats.vel}%"></div></div></div>
                 <div class="sbar"><span>POTENCIA</span><div class="track"><div class="fill" style="width:${locked ? 100 : f.stats.pwr}%"></div></div></div>

@@ -173,9 +173,9 @@ const DEFAULT_CHARACTERS = [
         subtitle: 'El Galán del Mullet y el Cafecito',
         badgeNumber: '☕',
         archetype: 'Shoto / Cafecito Pa La Caña',
-        refImage: 'Referencias Personajes/ignacio_base_8bit.jpg',
+        refImage: 'Referencias Personajes/ignacio_poses_v2_8bit.jpg',
         refImageFallback: 'jugar/assets/fighters/ignacioflores/ignacioflores-portrait.png',
-        bio: 'Corte mullet impecable, bigote de respeto, buzo verde de tres tiras, tazón de café pa la caña y ráfaga de cafés helados con malicia.',
+        bio: 'Corte mullet impecable, bigote de respeto, buzo verde de tres tiras, tazón de café pa la caña y su letal Ultimate BATINEITOR ("¿Sale batido?").',
         stats: {
             maxHp: 1030,
             speed: 5.1,
@@ -226,12 +226,12 @@ const DEFAULT_CHARACTERS = [
                 description: 'Uppercut eléctrico de tazón cargado que manda al rival a volar.'
             },
             ultra: {
-                name: 'ULTRA: ¡DESAYUNO DE CAMPEONES!',
-                command: 'Tecla M (2 Barras Ultra)',
-                damage: 320,
-                hits: 12,
-                color: '#ffd500',
-                description: 'Toma un sorbo de café y desata una lluvia imparable de combos.'
+                name: 'ULTRA: ¡BATINEITOR! (¿SALE BATIDO?)',
+                command: 'Tecla L / M (3 Barras Ultra)',
+                damage: 340,
+                hits: 1,
+                color: '#3ff0ff',
+                description: 'Levanta los brazos al cielo al grito de "¿Sale batido?" invocando la esfera gigante de batido BATINEITOR cargada de rayos eléctricos.'
             },
             assist: {
                 name: '¡Termo de Café con Malicia!',
@@ -912,12 +912,24 @@ const DEFAULT_CHARACTERS = [
 ];
 
 // Load custom characters created by the user in localStorage
+function isBlockedCustomCharacter(c) {
+    if (!c) return false;
+    const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return norm(c.name) === 'mati putoi' || norm(c.short) === 'mati putoi';
+}
+
 function loadRoster() {
     const saved = localStorage.getItem('nimbus_custom_characters_v1');
     let customList = [];
     if (saved) {
         try {
-            customList = JSON.parse(saved);
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+                customList = parsed.filter((c) => !isBlockedCustomCharacter(c));
+                if (customList.length !== parsed.length) {
+                    localStorage.setItem('nimbus_custom_characters_v1', JSON.stringify(customList));
+                }
+            }
         } catch (e) {
             console.warn('Error loading custom characters:', e);
         }

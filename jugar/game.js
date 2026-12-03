@@ -99,15 +99,15 @@
       right: ["d"],
       up: ["w"],
       down: ["s"],
-      punch: ["f", "u"],
-      hpunch: ["v", "i"],
-      kick: ["g", "j"],
-      hkick: ["b", "k"],
-      special: ["r", "p", " "],
-      ultraKey: ["l"],
-      fatalKey: ["m"],
+      punch: ["f"],
+      hpunch: ["v"],
+      kick: ["g"],
+      hkick: ["b"],
+      special: ["r", " "],
+      ultraKey: ["h"],
+      fatalKey: ["c"],
       taunt: ["t"],
-      assist: ["e", "o"],
+      assist: ["e"],
       dash: ["q"],
     },
     p2: {
@@ -190,15 +190,29 @@
 
   /* ---------------- controles USB / Bluetooth (Gamepad API) ---------------- */
   const pads = {
-    0: { connected: false, name: "" },
-    1: { connected: false, name: "" },
+    0: { connected: false, name: "", index: -1, mapping: "" },
+    1: { connected: false, name: "", index: -1, mapping: "" },
     prev: [{}, {}],
-    menuPrev: {},
+    raw: [null, null],
+    edge: [{}, {}],
+    axes: [
+      [0, 0],
+      [0, 0],
+    ],
     count: 0,
+    swapped: false,
   };
+  window.addEventListener("gamepadconnected", () => unlockAudio());
+  window.addEventListener("gamepaddisconnected", () => {});
   function padList() {
     if (!navigator.getGamepads) return [];
-    return [...navigator.getGamepads()].filter((g) => g && g.connected);
+    const arr = [...navigator.getGamepads()]
+      .filter((g) => g && g.connected && ((g.buttons && g.buttons.length >= 4) || (g.axes && g.axes.length >= 2)))
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    if (pads.swapped && arr.length >= 2) {
+      return [arr[1], arr[0], ...arr.slice(2)];
+    }
+    return arr;
   }
   function readRawPad(gp) {
     if (!gp) return null;
@@ -227,18 +241,29 @@
     const list = padList();
     pads.count = list.length;
     for (let i = 0; i < 2; i++) {
-      pads[i] = { connected: !!list[i], name: list[i]?.id || "" };
+      const gp = list[i];
+      pads[i] = {
+        connected: !!gp,
+        name: gp?.id || "",
+        index: gp ? gp.index : -1,
+        mapping: gp?.mapping || "",
+      };
+      pads.axes[i] = gp ? [gp.axes[0] || 0, gp.axes[1] || 0] : [0, 0];
     }
     pads.state = [0, 1].map((i) => {
       const r = readRawPad(list[i]);
       const p = pads.prev[i];
       if (!r) {
         pads.prev[i] = {};
+        pads.raw[i] = null;
+        pads.edge[i] = {};
         return null;
       }
       const edge = {};
       for (const k in r) edge[k] = r[k] && !p[k];
       pads.prev[i] = r;
+      pads.raw[i] = r;
+      pads.edge[i] = edge;
       if (Object.values(edge).some(Boolean)) unlockAudio();
       return {
         left: r.left,
@@ -258,33 +283,24 @@
         fatalKey: false,
       };
     });
-    const r0 = readRawPad(list[0]);
-    const r1 = readRawPad(list[1]);
-    const mp = pads.menuPrev;
-    const pushKey = (cond, name, key) => {
-      if (cond && !mp[name]) pressed.add(key);
-      mp[name] = !!cond;
-    };
-    if (r0) {
-      pushKey(r0.start, "start0", game.scene === "fight" ? "escape" : "enter");
-      pushKey(r0.back, "back0", "escape");
-      if (game.scene !== "fight" || game.pauseMenu) {
-        pushKey(r0.left, "l0", "a");
-        pushKey(r0.right, "r0", "d");
-        pushKey(r0.up, "u0", "w");
-        pushKey(r0.down, "d0", "s");
-        pushKey(r0.a, "a0", "enter");
-        pushKey(r0.b, "b0", "escape");
-        pushKey(r0.x || r0.y || r0.lb || r0.rb, "col0", "g");
+    const e0 = pads.edge[0] || {};
+    const e1 = pads.edge[1] || {};
+    if (game.scene === "fight") {
+      if (!game.paused) {
+        if (e0.start || e0.back || (game.mode === 1 && e1.start)) pressed.add("escape");
+      } else {
+        if (e0.start || e0.a || (game.mode === 1 && (e1.start || e1.a))) pressed.add("escape");
+        if (e0.b || e0.back || (game.mode === 1 && (e1.b || e1.back))) pressed.add("backspace");
       }
-    }
-    if (r1 && (game.scene !== "fight" || game.pauseMenu)) {
-      pushKey(r1.left, "l1", "arrowleft");
-      pushKey(r1.right, "r1", "arrowright");
-      pushKey(r1.up, "u1", "arrowup");
-      pushKey(r1.down, "d1", "arrowdown");
-      pushKey(r1.a || r1.start, "a1", "k");
-      pushKey(r1.x || r1.y || r1.lb || r1.rb, "col1", "l");
+    } else if (game.scene !== "select" && game.scene !== "pad") {
+      if (e0.left) pressed.add("a");
+      if (e0.right) pressed.add("d");
+      if (e0.up) pressed.add("w");
+      if (e0.down) pressed.add("s");
+      if (e0.a || e0.start) pressed.add("enter");
+      if (e0.b || e0.back) pressed.add("escape");
+      if (game.scene === "title" && (e1.a || e1.start)) pressed.add("enter");
+      if (game.scene === "menu" && (e0.lb || e0.rb)) pressed.add("tab");
     }
   }
   function rumble(slot, weak = 0.5, strong = 0.5, ms = 120) {
@@ -1363,6 +1379,16 @@
       caIm.src = `assets/fighters/${key}/${caKey}.png`;
       frames.callAssist = [caKey, 300, 1];
     }
+    if (key === "ignacioflores") {
+      const bcKey = "ignacioflores-batineitor_charge";
+      const bcIm = new Image();
+      bcIm._id = bcKey;
+      bcIm.onload = () => {
+        IMG[bcKey] = bcIm;
+      };
+      bcIm.src = `assets/fighters/ignacioflores/${bcKey}.png`;
+      frames.batineitor_charge = [bcKey, 312, 1];
+    }
     frames.rise = frames.jump;
     frames.fall = frames.jump;
     frames.airKick = frames.hkick;
@@ -1404,6 +1430,12 @@
     pkIm.onload = () => { IMG[pkKey] = pkIm; };
     pkIm.src = `assets/fighters/pux/${pkKey}.png`;
   }
+
+  // Sprite del Batido Gigante BATINEITOR (Ultimate de Ignacio Patricio Flores Jimenez)
+  const batiOrbIm = new Image();
+  batiOrbIm._id = "ignacioflores-batineitor_orb";
+  batiOrbIm.onload = () => { IMG["ignacioflores-batineitor_orb"] = batiOrbIm; };
+  batiOrbIm.src = "assets/fighters/ignacioflores/ignacioflores-batineitor_orb.png";
 
   // Retratos 8-bit oficiales para HUD, selección de luchadores y pantalla Versus
   for (const pk of ["luisluis", "luisluis_frozono", "benja", "ignacioflores", "ignacioflores_karate", "nekevera", "javi", "paputo", "rodri", "inker69", "pux", "paranoia", "simone"]) {
@@ -1962,14 +1994,14 @@
       specialRange: 570,
       special: { name: "¡CAFÉ HELADO CON MALICIA!", proj: "cafe" },
       superMove: { name: "¡RAFAGA DE CAFECITOS PA' LA CAÑA!" },
-      ultraName: "ULTRA: ¡DESAYUNO DE CAMPEONES A PURO COMBO!",
+      ultraName: "ULTRA: ¡BATINEITOR! (¿SALE BATIDO?)",
       assistName: "¡TERMO DE CAFÉ HIRVIENDO!",
       humilName: "¡TE DEJÓ PAGANDO CON EL PURO BIGOTE!",
       fatalName: "¡QUEMADO CON CAFÉ Y AL SUELO!",
       taunts: [
         ["ign_1", "¡Cuidado con el tazón weón, que este café me está salvando la caña! ☕"],
-        ["ign_2", "¡Con este bigote y este corte mullet ya entraste perdiendo, papito!"],
-        ["ign_3", "¡Tómate un café helado pa' que te despabiles, pollo!"],
+        ["ign_2", "¿Sale batido, cabros? ¡Prepárense pa'l BATINEITOR! 🥤⚡"],
+        ["ign_3", "¿Dónde está el batido? ¡Con este mullet y bigote ya entraste perdiendo!"],
       ],
       win: ["ign_win", "¡Listo, ni se me enfrió el café y te dejé hecho pebre igual no más! ☕"],
       movelist: [
@@ -1979,7 +2011,7 @@
         ["[RB]  (TECLA E / O)", "APOYO: ¡TERMO DE CAFÉ HIRVIENDO!"],
         ["[RT]  (1 BARRA · R)", "ESPECIAL: ¡CORNETE SIN BOTAR EL TAZÓN!"],
         ["← + [RT]  (2 BARRAS · ESPACIO)", "SÚPER: ¡RÁFAGA DE CAFECITOS PA' LA CAÑA!"],
-        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡DESAYUNO DE CAMPEONES A PURO COMBO!"],
+        ["[RT]  (3 BARRAS · L)", "ULTRA: ¡BATINEITOR! (¿SALE BATIDO?)"],
         ["↓ ↓ + [RT]  (EN ¡ACÁBALO WN!)", "HUMILLACIÓN: ¡TE DEJÓ PAGANDO CON EL BIGOTE!"],
         ["↓ ↓ + [Y]   (EN ¡ACÁBALO WN!)", "REMATE: ¡QUEMADO CON CAFÉ Y AL SUELO!"],
       ],
@@ -2341,6 +2373,12 @@
   };
 
   const ROSTER = ["luisluis", "benja", "ignacioflores", "nekevera", "javi", "paputo", "rodri", "inker69", "pux", "paranoia", "simone"];
+  const BASE_ROSTER_KEYS = new Set(ROSTER);
+  function isBlockedCustomFighter(c) {
+    if (!c) return false;
+    const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return norm(c.name) === "mati putoi" || norm(c.short) === "mati putoi";
+  }
   const BOSS = "simone";
   const SECRET = "simone";
   let bossUnlocked = (() => {
@@ -2426,11 +2464,63 @@
       const raw = localStorage.getItem("nimbus_custom_fighters");
       if (raw) {
         const list = JSON.parse(raw);
-        if (Array.isArray(list)) list.forEach(registerCustomFighter);
+        if (Array.isArray(list)) {
+          const cleaned = list.filter((c) => !isBlockedCustomFighter(c));
+          if (cleaned.length !== list.length) {
+            localStorage.setItem("nimbus_custom_fighters", JSON.stringify(cleaned));
+          }
+          cleaned.forEach(registerCustomFighter);
+        }
+      }
+    } catch (e) {}
+    try {
+      const rawLegacy = localStorage.getItem("nimbus_custom_characters_v1");
+      if (rawLegacy) {
+        const listLegacy = JSON.parse(rawLegacy);
+        if (Array.isArray(listLegacy)) {
+          const cleanedLegacy = listLegacy.filter((c) => !isBlockedCustomFighter(c));
+          if (cleanedLegacy.length !== listLegacy.length) {
+            localStorage.setItem("nimbus_custom_characters_v1", JSON.stringify(cleanedLegacy));
+          }
+        }
       }
     } catch (e) {}
   }
   loadStoredCustomFighters();
+
+  function deleteCustomFighter(key) {
+    if (!key || BASE_ROSTER_KEYS.has(key)) return false;
+    const idx = ROSTER.indexOf(key);
+    if (idx !== -1) ROSTER.splice(idx, 1);
+    delete CHARS[key];
+    delete IMG["ref-" + key];
+    try {
+      const raw = localStorage.getItem("nimbus_custom_fighters");
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const next = list.filter((c) => {
+            const ck = String((c && c.id) || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+            return ck !== key && !isBlockedCustomFighter(c);
+          });
+          localStorage.setItem("nimbus_custom_fighters", JSON.stringify(next));
+        }
+      }
+    } catch (e) {}
+    if (typeof game !== "undefined" && ROSTER.length > 0) {
+      const clampIdx = (v, fallback) => {
+        const i = Number.isInteger(v) ? Math.min(Math.max(0, v), ROSTER.length - 1) : fallback;
+        return isCharLocked(ROSTER[i]) ? fallback : i;
+      };
+      game.selP1 = clampIdx(game.selP1, 0);
+      game.selP2 = clampIdx(game.selP2, Math.min(1, ROSTER.length - 1));
+      game.assistP1 = clampIdx(game.assistP1, 0);
+      game.assistP2 = clampIdx(game.assistP2, Math.min(1, ROSTER.length - 1));
+      game.selCursorP1 = clampIdx(game.selCursorP1, game.selP1);
+      game.selCursorP2 = clampIdx(game.selCursorP2, game.selP2);
+    }
+    return true;
+  }
 
   /* ---------------- Renderizado de texto estilo ConchetuFight (pixelText, richText, glyphText) ---------------- */
   const GX = ["#ff3b4e", "#ffd23b", "#39c6ff", "#b45bff", "#3bff7a", "#ff8a1f"];
@@ -2627,10 +2717,15 @@
       const dist = Math.abs(x0 - x1);
       tz = clamp(1.12 - (dist / 950) * 0.14, 1.0, 1.14);
     }
-    const safeTz = clamp(Number.isFinite(tz) ? tz : 1, 0.4, 2.2);
-    const targetCamX = isSmashMode() || safeTz < 1 ? tx : clamp(tx, W / (2 * safeTz), W - W / (2 * safeTz));
+    const minZoom = isSmashMode() ? 0.4 : 1.0;
+    const safeTz = clamp(Number.isFinite(tz) ? tz : 1, minZoom, 2.2);
+    const targetCamX = isSmashMode() ? tx : clamp(tx, W / (2 * safeTz), W - W / (2 * safeTz));
     cam.x = lerp(cam.x, targetCamX, Math.min(1, dt * 7));
-    cam.z = clamp(lerp(cam.z, safeTz + (Number.isFinite(cam.kick) ? cam.kick : 0), Math.min(1, dt * 7)), 0.35, 2.5);
+    cam.z = clamp(lerp(cam.z, safeTz + (Number.isFinite(cam.kick) ? cam.kick : 0), Math.min(1, dt * 7)), minZoom, 2.5);
+    if (!isSmashMode()) {
+      const halfVis = W / (2 * cam.z);
+      cam.x = clamp(cam.x, halfVis, W - halfVis);
+    }
     cam.kick = Math.max(0, (Number.isFinite(cam.kick) ? cam.kick : 0) - dt * 0.4);
   }
   function camApply() {
@@ -3136,6 +3231,41 @@
         popText(W / 2, 210, '¡¡LOS DEJAMOS "CONDÓN" RODRIGO PARANOIA!!', { size: 38, color: "#ff9ae0", life: 1.8, vy: 0 });
         return true;
       }
+      if (this.def.key === "ignacioflores") {
+        this.setState("ultra");
+        this.vx = 0;
+        this.vy = 0;
+        const focusOpp = opp || game.activeFighters().find((f) => f !== this && f.state !== "ko" && !f.gone);
+        const tx = focusOpp ? focusOpp.x : clamp(this.x + this.facing * 420, LEFT + 80, RIGHT - 80);
+        this.facing = tx >= this.x ? 1 : -1;
+        for (const f of game.activeFighters()) {
+          if (f !== this && f.state !== "ko" && !f.gone && Math.abs(f.x - this.x) < 230) {
+            const dir = f.x >= this.x ? 1 : -1;
+            f.vx = dir * 460;
+            f.x = clamp(f.x + dir * 70, LEFT, RIGHT);
+          }
+        }
+        const safeOrbX = clamp(this.x, 200, W - 200);
+        const initOrbY = GROUND - this.y - 382;
+        this.ultra = {
+          t: 0,
+          phase: "charge",
+          orbX: safeOrbX,
+          orbY: initOrbY,
+          startOrbX: safeOrbX,
+          startOrbY: initOrbY,
+          targetX: tx,
+          targetY: GROUND - 135,
+          orbScale: 0.2,
+          asked2: false,
+          hitDone: false,
+        };
+        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 0.52 };
+        game.superDark = this;
+        SFX.max();
+        SFX.boom();
+        return true;
+      }
       this.setState("ultra");
       this.ultra = { t: 0, phase: "dash", hits: 0, nextHit: 0, extra: 0, duo: !!opts.duo };
       game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.2 };
@@ -3507,7 +3637,7 @@
       if (game.superDark === this && this.state !== "ultra") {
         game.superDark = null;
       }
-      if (this.state === "ultra" && this.ultra && (this.def.key === "benja" || this.def.key === "pux" || opp)) {
+      if (this.state === "ultra" && this.ultra && (this.def.key === "benja" || this.def.key === "pux" || this.def.key === "ignacioflores" || opp)) {
         const u = this.ultra;
         u.t += dt;
         if (this.def.key === "pux") {
@@ -3687,6 +3817,102 @@
               this.y = 0;
               this.vy = 0;
               this.vx = 0;
+              game.superDark = null;
+              this.ultra = null;
+              this.setState("idle");
+            }
+          }
+          return;
+        }
+        if (this.def.key === "ignacioflores") {
+          if (u.phase === "charge") {
+            this.vx = 0;
+            this.vy = 0;
+            this.y = Math.max(0, this.y);
+            this.x = lerp(this.x, clamp(this.x, 200, W - 200), Math.min(1, dt * 8));
+            u.orbScale = lerp(0.2, 1.0, ease(clamp(u.t / 1.32, 0, 1)));
+            u.orbX = clamp(this.x, 200, W - 200);
+            u.orbY = GROUND - this.y - 378 - u.orbScale * 40;
+            cam.focus = { x: W / 2, y: GROUND - this.y - 245, z: 1.0, t: 0.18 };
+            if (particles.length < 340) {
+              for (let i = 0; i < 2; i++) {
+                const ang = rand(0, Math.PI * 2);
+                const rad = rand(140, 260) * (0.4 + 0.6 * u.orbScale);
+                const px = u.orbX + Math.cos(ang) * rad;
+                const py = u.orbY + Math.sin(ang) * rad;
+                particles.push({
+                  x: px,
+                  y: py,
+                  vx: (u.orbX - px) * 3.1,
+                  vy: (u.orbY - py) * 3.1,
+                  g: 0,
+                  c: pick(["#3ff0ff", "#fff4d8", "#a86e44", "#ffd23b", "#ffffff"]),
+                  s: rand(5, 10),
+                  t: 0,
+                  life: 0.35,
+                });
+              }
+            }
+            if (u.t >= 0.72 && !u.asked2) {
+              u.asked2 = true;
+              tone(660, 0.08, "sawtooth", 0.3);
+            }
+            if (u.t >= 1.45) {
+              u.phase = "throw";
+              u.t = 0;
+              const focusOpp = opp || targets[0];
+              u.targetX = focusOpp ? focusOpp.x : clamp(this.x + this.facing * 440, LEFT + 80, RIGHT - 80);
+              u.targetY = focusOpp ? GROUND - focusOpp.y - 135 : GROUND - 135;
+              u.startOrbX = u.orbX;
+              u.startOrbY = u.orbY;
+              this.facing = u.targetX >= this.x ? 1 : -1;
+              SFX.whooshH();
+              SFX.super();
+            }
+          } else if (u.phase === "throw") {
+            const p = clamp(u.t / 0.48, 0, 1);
+            u.orbX = lerp(u.startOrbX, u.targetX, p * p * 0.35 + p * 0.65);
+            u.orbY = lerp(u.startOrbY, u.targetY, p * p);
+            u.orbScale = lerp(1.0, 1.24, p);
+            if (particles.length < 360) {
+              burst(u.orbX, u.orbY, 2, ["#fff4d8", "#a86e44", "#3ff0ff", "#ffffff"], {
+                vx: [-140, 140],
+                vy: [-140, 140],
+                size: [6, 13],
+                g: 80,
+                life: 0.32,
+              });
+            }
+            cam.focus = { x: lerp(this.x, u.orbX, 0.65), y: GROUND - 200, z: 1.06, t: 0.15 };
+            if (p >= 1) {
+              u.phase = "impact";
+              u.t = 0;
+            }
+          } else if (u.phase === "impact") {
+            if (!u.hitDone) {
+              u.hitDone = true;
+              SFX.boom();
+              SFX.max();
+              shake(0.8, 26);
+              hitStop = 0.13;
+              flash = 0.52;
+              burst(u.targetX, u.targetY, 90, ["#5c3824", "#a86e44", "#fff4d8", "#3ff0ff", "#ffffff"], {
+                vx: [-760, 760],
+                vy: [-680, 220],
+                size: [7, 17],
+                g: 980,
+                life: 1.15,
+              });
+              if (particles.length > 380) particles.splice(0, particles.length - 380);
+              popText(clamp(u.targetX, 240, W - 240), 220, "¡¡BATINEITOR!! 🥤⚡", { size: 52, color: "#ffd23b", life: 1.35, vy: -18 });
+              for (const tgt of targets) {
+                if (!isSmashMode() || Math.abs(tgt.x - u.targetX) < 360) {
+                  tgt.takeHit(28, this, 720, { unblockable: true, noScale: true, launch: 980, big: true, ultraFin: true });
+                }
+              }
+            }
+            u.orbScale = lerp(1.24, 1.82, clamp(u.t / 0.72, 0, 1));
+            if (u.t >= 0.72) {
               game.superDark = null;
               this.ultra = null;
               this.setState("idle");
@@ -4072,6 +4298,11 @@
       if (this.state === "special") return this.special?.puxSmoke ? "superPose" : "special";
       if (this.state === "super" || this.state === "ultra") {
         if (this.def.key === "benja") return "superPose";
+        if (this.def.key === "ignacioflores" && this.state === "ultra" && this.ultra) {
+          const useAlt = this.def.altSkinKey && (this.skin % SKINS.length) === this.def.altSkinIdx;
+          if (this.ultra.phase === "charge") return useAlt ? "superPose" : "batineitor_charge";
+          return "special";
+        }
         if (this.def.key === "paputo" && this.state === "ultra") {
           return Math.floor(game.time * 10) % 2 === 0 ? "special" : "superPose";
         }
@@ -5152,6 +5383,114 @@
     }
   }
 
+  function drawIgnacioUltraWorld(fighters) {
+    const ign = fighters.find((f) => f.def.key === "ignacioflores" && f.state === "ultra" && f.ultra);
+    if (!ign) return;
+    const u = ign.ultra;
+    const modeScale = isSmashMode() ? SMASH_FIGHTER_SCALE : 1;
+
+    ctx.save();
+    // Rayos eléctricos conectando ambas manos levantadas con la esfera BATINEITOR durante la carga
+    if (u.phase === "charge") {
+      const handY = GROUND - ign.y - 295 * modeScale;
+      for (const side of [-1, 1]) {
+        const hx = ign.x + side * 52 * modeScale;
+        ctx.strokeStyle = "#3ff0ff";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(hx, handY);
+        ctx.lineTo(lerp(hx, u.orbX + side * 42, 0.45) + rand(-12, 12), lerp(handY, u.orbY + 55, 0.45) + rand(-10, 10));
+        ctx.lineTo(u.orbX + side * 54 * u.orbScale, u.orbY + 55 * u.orbScale);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+    }
+
+    // Aura radial eléctrica detrás de la esfera BATINEITOR
+    const rAura = 195 * u.orbScale * modeScale;
+    const grd = ctx.createRadialGradient(u.orbX, u.orbY, rAura * 0.15, u.orbX, u.orbY, rAura);
+    grd.addColorStop(0, "rgba(255, 245, 210, 0.52)");
+    grd.addColorStop(0.55, "rgba(63, 240, 255, 0.34)");
+    grd.addColorStop(1, "rgba(63, 240, 255, 0)");
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(u.orbX, u.orbY, rAura, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Onda expansiva y desvanecimiento en impacto
+    let fade = 1;
+    if (u.phase === "impact") {
+      const pImp = clamp(u.t / 0.72, 0, 1);
+      fade = clamp(1 - pImp, 0, 1);
+      ctx.strokeStyle = `rgba(255, 244, 216, ${(0.85 * fade).toFixed(3)})`;
+      ctx.lineWidth = 12 * (1 - pImp * 0.6);
+      ctx.beginPath();
+      ctx.arc(u.orbX, u.orbY, 70 + pImp * 320, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(63, 240, 255, ${(0.9 * fade).toFixed(3)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(u.orbX, u.orbY, 40 + pImp * 370, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = fade;
+    const orbIm = IMG["ignacioflores-batineitor_orb"];
+    const wobX = u.phase === "charge" ? Math.sin(game.time * 42) * 3 : 0;
+    const wobY = u.phase === "charge" ? Math.cos(game.time * 36) * 2.5 : 0;
+    if (isDrawable(orbIm)) {
+      const iw = orbIm.naturalWidth || orbIm.width;
+      const ih = orbIm.naturalHeight || orbIm.height;
+      const dw = 292 * u.orbScale * modeScale;
+      const dh = (dw * ih) / iw;
+      ctx.drawImage(orbIm, u.orbX - dw / 2 + wobX, u.orbY - dh / 2 + wobY, dw, dh);
+    } else {
+      const r = 110 * u.orbScale * modeScale;
+      ctx.fillStyle = "#8a5a3c";
+      ctx.beginPath();
+      ctx.arc(u.orbX + wobX, u.orbY + wobY, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#3ff0ff";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      richText("BATINEITOR", u.orbX + wobX, u.orbY + wobY, Math.max(18, 34 * u.orbScale), { color: "#ffd23b" });
+    }
+    ctx.restore();
+  }
+
+  function drawIgnacioUltraHud(fighters) {
+    const ign = fighters.find((f) => f.def.key === "ignacioflores" && f.state === "ultra" && f.ultra);
+    if (!ign || ign.ultra.phase === "impact") return;
+    const u = ign.ultra;
+    let txt = "";
+    let col = "#ffd23b";
+    if (u.phase === "charge") {
+      if (u.t < 0.72) {
+        txt = "¿SALE BATIDO? 🥤";
+        col = "#ffd23b";
+      } else {
+        txt = "¿DÓNDE ESTÁ EL BATIDO? ⚡";
+        col = "#3ff0ff";
+      }
+    } else if (u.phase === "throw") {
+      txt = "¡¡TOMA BATINEITOR!! 🥤⚡";
+      col = "#ffd23b";
+    }
+    if (!txt) return;
+    ctx.save();
+    const pw = clamp(measureRich(txt, 30) + 68, 340, W - 120);
+    ctx.fillStyle = "rgba(10, 6, 28, 0.86)";
+    ctx.strokeStyle = "#3ff0ff";
+    ctx.lineWidth = 3;
+    rrect(W / 2 - pw / 2, 641, pw, 48, 14);
+    ctx.fill();
+    ctx.stroke();
+    richText(txt, W / 2, 666, 30, { color: col, stroke: "#14101f", lw: 6 });
+    ctx.restore();
+  }
+
   function drawSmokeFog(dt) {
     if (!game.smokeFogT || game.smokeFogT <= 0) return;
     game.smokeFogT = Math.max(0, game.smokeFogT - dt);
@@ -6123,11 +6462,16 @@
     menuIdx: 0,
     selP1: 0,
     selP2: 1,
+    selCursorP1: 0,
+    selCursorP2: 1,
+    selHoverIdx: -1,
     skinP1: 0,
     skinP2: 0,
     assistP1: 0,
     assistP2: 1,
     selStep: 0,
+    p1Ready: false,
+    p2Ready: false,
     stageIdx: 0,
     ladder: [],
     ladderPos: 0,
@@ -6177,6 +6521,21 @@
     const prev = game.scene;
     game.scene = s;
     game.t = 0;
+    if (s === "select") {
+      const maxIdx = Math.max(0, ROSTER.length - 1);
+      const safeIdx = (v, fb) => {
+        const i = Number.isInteger(v) && v >= 0 && v <= maxIdx ? v : fb;
+        return isCharLocked(ROSTER[i]) ? 0 : i;
+      };
+      game.selP1 = safeIdx(game.selP1, 0);
+      game.selP2 = safeIdx(game.selP2, Math.min(1, maxIdx));
+      game.selStep = 0;
+      game.p1Ready = false;
+      game.p2Ready = false;
+      game.selCursorP1 = game.selP1;
+      game.selCursorP2 = game.selP2;
+      game.selHoverIdx = -1;
+    }
     if (s === "menu" || s === "title") {
       setSlowmo(1);
       hitStop = 0;
@@ -6464,201 +6823,1321 @@
     }
   }
 
-  /* ---------------- Escena 3: SELECCIÓN DE LUCHADOR Y ASISTENCIA (CON FOTO DE REFERENCIA) ---------------- */
+  /* ---------------- Escena 3: SELECCIÓN DE LUCHADOR ESTILO SMASH ---------------- */
+  const SMASH_PLAY_MODES = [0, 1, 2, 3, 4, 5, 6];
+  const SMASH_MODE_LABELS = {
+    0: "Solo Battle · Historia",
+    1: "Versus · 2 Jugadores",
+    2: "Solo Battle · VS CPU",
+    3: "Solo Battle · Supervivencia",
+    4: "Solo Battle · Torneo",
+    5: "Entrenamiento",
+    6: "Free For All · Smash",
+  };
+  const SMASH_DIFF_SHORT = ["FÁCIL", "NORMAL", "DIFÍCIL", "PRO"];
+  const SMASH_CARD_THEMES = {
+    red: { base: "#93122a", s1: "#c91f27", s2: "#e83038", hi: "#ff4f5a", tag: "#e62429", bar: "#f5b8bc" },
+    blue: { base: "#0e3585", s1: "#1758cb", s2: "#2b80ff", hi: "#5ea2ff", tag: "#1f6be8", bar: "#b8d6ff" },
+    gray: { base: "#626770", s1: "#858a94", s2: "#a8adb8", hi: "#cfd4de", tag: "#6e737d", bar: "#d0d5df" },
+    gold: { base: "#6e5c1f", s1: "#957e2d", s2: "#bd9f3c", hi: "#e1c45c", tag: "#877125", bar: "#f2de9b" },
+    green: { base: "#195835", s1: "#247d4b", s2: "#34a666", hi: "#57cb8a", tag: "#237345", bar: "#a6f0c6" },
+  };
+
+  function chamferPath(x, y, w, h, cutTL = 0, cutTR = 0, cutBR = 0, cutBL = 0) {
+    ctx.beginPath();
+    ctx.moveTo(x + cutTL, y);
+    ctx.lineTo(x + w - cutTR, y);
+    if (cutTR > 0) ctx.lineTo(x + w, y + cutTR);
+    ctx.lineTo(x + w, y + h - cutBR);
+    if (cutBR > 0) ctx.lineTo(x + w - cutBR, y + h);
+    ctx.lineTo(x + cutBL, y + h);
+    if (cutBL > 0) ctx.lineTo(x, y + h - cutBL);
+    ctx.lineTo(x, y + cutTL);
+    ctx.closePath();
+  }
+
+  function drawSmashText(str, x, y, maxW, baseSize, opts = {}) {
+    const txt = String(str ?? "");
+    let size = baseSize;
+    const weight = opts.weight || "700";
+    const fontFamily = opts.font || "'Chakra Petch', sans-serif";
+    ctx.save();
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
+    let w = ctx.measureText(txt).width;
+    while (size > 8 && w > maxW) {
+      size -= 1;
+      ctx.font = `${weight} ${size}px ${fontFamily}`;
+      w = ctx.measureText(txt).width;
+    }
+    const align = opts.align || "center";
+    const x0 = align === "left" ? x : align === "right" ? x - w : x - w / 2;
+    ctx.lineJoin = "round";
+    if (opts.stroke !== false) {
+      ctx.strokeStyle = opts.stroke || "#0b0c12";
+      ctx.lineWidth = opts.lw ?? Math.max(2.5, size * 0.22);
+      ctx.strokeText(txt, x0, y);
+    }
+    ctx.fillStyle = opts.color || "#ffffff";
+    ctx.fillText(txt, x0, y);
+    ctx.restore();
+    return { w, size };
+  }
+
+  function pickRandomUnlocked(excludeIdx = -1) {
+    const pool = [];
+    for (let i = 0; i < ROSTER.length; i++) {
+      if (!isCharLocked(ROSTER[i])) pool.push(i);
+    }
+    if (!pool.length) return 0;
+    const filtered = pool.length > 1 && excludeIdx >= 0 ? pool.filter((i) => i !== excludeIdx) : pool;
+    const list = filtered.length ? filtered : pool;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function drawSmashPortraitImg(def, x, y, w, h, flip = false, skin = 0) {
+    if (!def) return;
+    const useAltPort = def.altSkinKey && (skin % SKINS.length) === def.altSkinIdx;
+    const altPort = useAltPort ? IMG["portrait-" + def.altSkinKey] : null;
+    const port = isDrawable(altPort)
+      ? altPort
+      : isDrawable(IMG["portrait-" + def.key])
+        ? IMG["portrait-" + def.key]
+        : isDrawable(IMG["ref-" + def.key])
+          ? IMG["ref-" + def.key]
+          : null;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (isDrawable(port)) {
+      const pw = port.naturalWidth || port.width;
+      const ph = port.naturalHeight || port.height;
+      const rawSpr = useAltPort && isDrawable(altPort) ? port : skin ? skinned(port, skin) : port;
+      const spr = isDrawable(rawSpr) ? rawSpr : port;
+      const sc = Math.max(w / pw, h / ph) * 1.03;
+      const dw = pw * sc;
+      const dh = ph * sc;
+      ctx.translate(x + w / 2, y + h * 0.52);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      const im = IMG[def.frames?.idle?.[0]];
+      if (isDrawable(im)) {
+        const iw = im.naturalWidth || im.width;
+        const ih = im.naturalHeight || im.height;
+        const spr = skinned(im, skin) || im;
+        const sc = (h * 1.45) / ih;
+        const dw = iw * sc;
+        const dh = ih * sc;
+        ctx.translate(x + w / 2, y + h * 0.08);
+        if (flip) ctx.scale(-1, 1);
+        ctx.drawImage(spr, -dw / 2, 0, dw, dh);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawSmashPuck(x, y, label, fillCol) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 15, 0, Math.PI * 2);
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#0b0c12";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 12.2, 0, Math.PI * 2);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.stroke();
+    drawSmashText(label, x, y + 0.5, 24, label.length > 2 ? 10 : 12, {
+      color: "#ffffff",
+      stroke: "#0b0c12",
+      lw: 3,
+    });
+    ctx.restore();
+  }
+
+  function drawSmashGlove(x, y, tag, badgeCol) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.beginPath();
+    ctx.ellipse(2, 16, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#101218";
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(-12, 12);
+    ctx.lineTo(-15, -3);
+    ctx.quadraticCurveTo(-18, -11, -11, -12);
+    ctx.lineTo(-9, -20);
+    ctx.quadraticCurveTo(-5, -24, -2, -17);
+    ctx.lineTo(0, -21);
+    ctx.quadraticCurveTo(5, -24, 6, -16);
+    ctx.lineTo(9, -18);
+    ctx.quadraticCurveTo(13, -19, 13, -10);
+    ctx.lineTo(17, -4);
+    ctx.quadraticCurveTo(21, 0, 15, 6);
+    ctx.lineTo(12, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#d9dde6";
+    ctx.fillRect(-11, 10, 22, 6);
+    ctx.strokeRect(-11, 10, 22, 6);
+
+    ctx.beginPath();
+    ctx.arc(0, -1, 9, 0, Math.PI * 2);
+    ctx.fillStyle = badgeCol;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#101218";
+    ctx.stroke();
+    drawSmashText(tag, 0, 0, 16, tag.length > 2 ? 7 : 9, {
+      color: "#ffffff",
+      stroke: "#101218",
+      lw: 2.5,
+    });
+    ctx.restore();
+  }
+
+  function drawMiniPadIcon(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#11131a";
+    rrect(-15, -10, 12, 20, 4);
+    ctx.fill();
+    rrect(3, -10, 12, 20, 4);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-13, -8, 8, 16);
+    ctx.fillRect(5, -8, 8, 16);
+    ctx.fillStyle = "#11131a";
+    ctx.beginPath();
+    ctx.arc(-9, -3, 2.2, 0, Math.PI * 2);
+    ctx.arc(9, 2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCpuLvSplitBar(x, y, w, h, diffIdx, hovered = false) {
+    const splitX = x + Math.floor(w * 0.54);
+    ctx.save();
+    ctx.fillStyle = hovered ? "#252935" : "#181a22";
+    ctx.fillRect(x, y, splitX - x, h);
+    ctx.fillStyle = hovered ? "#cfd5e0" : "#b8bec9";
+    ctx.fillRect(splitX, y, x + w - splitX, h);
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(splitX, y, x + w - splitX, Math.floor(h * 0.42));
+    ctx.strokeStyle = hovered ? "#ffffff" : "#0b0c12";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x, y, w, h);
+    ctx.beginPath();
+    ctx.moveTo(splitX, y);
+    ctx.lineTo(splitX, y + h);
+    ctx.stroke();
+
+    drawSmashText("CPU Lv.", x + (splitX - x) / 2, y + h / 2 + 1, splitX - x - 10, h < 34 ? 13 : 16, {
+      color: "#ffffff",
+      stroke: "#0b0c12",
+      lw: 3,
+    });
+    const lvText = `${diffIdx + 1} ${SMASH_DIFF_SHORT[diffIdx] || ""}`.trim();
+    drawSmashText(lvText, splitX + (x + w - splitX) / 2, y + h / 2 + 1, x + w - splitX - 10, h < 34 ? 14 : 18, {
+      color: DIFF[diffIdx]?.col || "#38f0ff",
+      stroke: "#0b0c12",
+      lw: 4,
+    });
+    ctx.restore();
+  }
+
+  function drawSmashCard(opts) {
+    const {
+      x,
+      y,
+      w,
+      h,
+      cutTL = 34,
+      theme = "red",
+      def,
+      skin = 0,
+      flip = false,
+      isRandom = false,
+      randomTitle = "ALEATORIO",
+      randomSub = "SELECCIÓN AL AZAR",
+      tagText = "P1",
+      showPadIcon = false,
+      isReady = false,
+      isCompact = false,
+      showCpuLv = false,
+      diffIdxNow = 1,
+      showSkinPill = false,
+      skinHint = "C",
+      showReadyStrip = false,
+      readyLabel = "Jugador 1",
+    } = opts;
+    const pal = SMASH_CARD_THEMES[theme] || SMASH_CARD_THEMES.gray;
+    const tagH = isCompact ? 34 : 40;
+    const bodyH = h - tagH;
+
+    let skinRect = null;
+    let readyRect = null;
+    let cpuLvRect = null;
+
+    ctx.save();
+    chamferPath(x, y, w, h, cutTL, 6, 6, 6);
+    ctx.clip();
+
+    // Fondo geométrico en fragmentos diagonales estilo Smash
+    ctx.fillStyle = pal.base;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = pal.s1;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.14, y);
+    ctx.lineTo(x + w * 0.72, y);
+    ctx.lineTo(x + w * 0.44, y + bodyH);
+    ctx.lineTo(x - w * 0.05, y + bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = pal.s2;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.46, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + bodyH);
+    ctx.lineTo(x + w * 0.28, y + bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = pal.hi;
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.46, y);
+    ctx.lineTo(x + w * 0.54, y);
+    ctx.lineTo(x + w * 0.36, y + bodyH);
+    ctx.lineTo(x + w * 0.28, y + bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    if (isCompact) {
+      if (isRandom) {
+        drawSmashText("?", x + w / 2, y + 76, 120, 92, {
+          font: "'Lilita One', sans-serif",
+          color: "#ffffff",
+          stroke: "#11131a",
+          lw: 10,
+        });
+      } else if (def) {
+        const glow = ctx.createRadialGradient(x + w / 2, y + 78, 12, x + w / 2, y + 78, 105);
+        glow.addColorStop(0, "rgba(255,255,255,0.28)");
+        glow.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(x, y, w, 152);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, 150);
+        ctx.clip();
+        drawSmashPortraitImg(def, x + 54, y + 4, w - 108, 146, flip, skin);
+        ctx.restore();
+      }
+
+      const nameStr = isRandom ? randomTitle : def?.short || def?.name || "LUCHADOR";
+      drawSmashText(nameStr, x + w / 2, y + 158, w - 24, 22, {
+        color: "#ffffff",
+        stroke: "#0b0c12",
+        lw: 5,
+      });
+
+      if (showSkinPill && !isRandom && def) {
+        skinRect = { x: x + 16, y: y + 175, w: w - 32, h: 22 };
+        const hov = mouseIn(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        ctx.fillStyle = hov ? "rgba(20, 24, 38, 0.92)" : "rgba(12, 14, 22, 0.72)";
+        ctx.fillRect(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        ctx.strokeStyle = hov ? "#ffd23b" : "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        drawSmashText(`◀ TRAJE: ${getSkinName(def, skin)} ▶ [${skinHint}]`, skinRect.x + skinRect.w / 2, skinRect.y + 11, skinRect.w - 10, 11, {
+          color: "#7ef4ff",
+          stroke: "#0b0c12",
+          lw: 2.5,
+        });
+      }
+
+      if (showCpuLv) {
+        cpuLvRect = { x: x + 18, y: y + 186, w: w - 36, h: 32 };
+        drawCpuLvSplitBar(cpuLvRect.x, cpuLvRect.y, cpuLvRect.w, cpuLvRect.h, diffIdxNow, mouseIn(cpuLvRect.x, cpuLvRect.y, cpuLvRect.w, cpuLvRect.h));
+      } else if (showReadyStrip) {
+        readyRect = { x: x + 16, y: y + 201, w: w - 32, h: 24 };
+        const hov = mouseIn(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        ctx.fillStyle = isReady ? "#78f0a3" : hov ? "#ffe694" : pal.bar;
+        ctx.fillRect(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        ctx.strokeStyle = "#0b0c12";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        drawSmashText(readyLabel, readyRect.x + readyRect.w / 2, readyRect.y + 12, readyRect.w - 12, 13, {
+          color: "#0b0c12",
+          stroke: false,
+        });
+      }
+    } else {
+      // Tarjeta ancha 2P / Solo Battle
+      const portW = 248;
+      if (isRandom) {
+        drawSmashText("?", x + 132, y + bodyH / 2 + 4, 180, 138, {
+          font: "'Lilita One', sans-serif",
+          color: "#ffffff",
+          stroke: "#11131a",
+          lw: 12,
+        });
+      } else if (def) {
+        const glow = ctx.createRadialGradient(x + 132, y + 116, 16, x + 132, y + 116, 150);
+        glow.addColorStop(0, "rgba(255,255,255,0.32)");
+        glow.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(x, y, portW + 20, bodyH);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 4, y + 2, portW + 8, bodyH - 2);
+        ctx.clip();
+        drawSmashPortraitImg(def, x + 8, y + 4, portW, bodyH - 4, flip, skin);
+        ctx.restore();
+      }
+
+      const rx = x + 266;
+      const rw = w - 282;
+      const rc = rx + rw / 2;
+      const titleStr = isRandom ? randomTitle : def?.name || "LUCHADOR";
+      const subStr = isRandom ? randomSub : def?.title || "";
+
+      drawSmashText(titleStr, rc, y + 34, rw, 32, {
+        color: "#ffffff",
+        stroke: "#0b0c12",
+        lw: 6,
+      });
+      drawSmashText(subStr, rc, y + 63, rw, 12, {
+        color: "#ffe76b",
+        stroke: "#0b0c12",
+        lw: 3.5,
+      });
+
+      if (!isRandom && def) {
+        drawSmashText(`PODER: ${def.special?.name || ""}`, rc, y + 92, rw, 12, {
+          color: "#ffffff",
+          stroke: "#0b0c12",
+          lw: 3,
+        });
+        const uClean = String(def.ultraName || "").replace(/^ULTRA:\s*/i, "");
+        drawSmashText(`ULTRA: ${uClean}`, rc, y + 113, rw, 12, {
+          color: "#7ef4ff",
+          stroke: "#0b0c12",
+          lw: 3,
+        });
+      } else {
+        drawSmashText("SELECCIÓN SORPRESA DEL ROSTER", rc, y + 102, rw, 13, {
+          color: "#ffffff",
+          stroke: "#0b0c12",
+          lw: 3,
+        });
+      }
+
+      if (showSkinPill && !isRandom && def) {
+        skinRect = { x: rx + 12, y: y + 132, w: rw - 24, h: 28 };
+        const hov = mouseIn(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        ctx.fillStyle = hov ? "rgba(22, 26, 42, 0.92)" : "rgba(12, 14, 22, 0.72)";
+        ctx.fillRect(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        ctx.strokeStyle = hov ? "#ffd23b" : "rgba(255,255,255,0.5)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(skinRect.x, skinRect.y, skinRect.w, skinRect.h);
+        drawSmashText(`◀ TRAJE: ${getSkinName(def, skin)} ▶ [${skinHint}]`, rc, skinRect.y + 14, skinRect.w - 14, 12, {
+          color: "#7ef4ff",
+          stroke: "#0b0c12",
+          lw: 3,
+        });
+      }
+
+      if (showCpuLv) {
+        cpuLvRect = { x: rx + 10, y: y + 172, w: rw - 20, h: 36 };
+        drawCpuLvSplitBar(cpuLvRect.x, cpuLvRect.y, cpuLvRect.w, cpuLvRect.h, diffIdxNow, mouseIn(cpuLvRect.x, cpuLvRect.y, cpuLvRect.w, cpuLvRect.h));
+      } else if (showReadyStrip) {
+        readyRect = { x: rx + 10, y: y + 172, w: rw - 20, h: 36 };
+        const hov = mouseIn(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        ctx.fillStyle = isReady ? "#78f0a3" : hov ? "#ffe694" : pal.bar;
+        ctx.fillRect(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        ctx.strokeStyle = "#0b0c12";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(readyRect.x, readyRect.y, readyRect.w, readyRect.h);
+        drawSmashText(readyLabel, rc, readyRect.y + 18, readyRect.w - 16, 17, {
+          color: "#0b0c12",
+          stroke: false,
+        });
+      }
+    }
+
+    // Barra inferior de etiqueta (P1 / P2 / CPU)
+    const tagY = y + bodyH;
+    ctx.fillStyle = pal.tag;
+    ctx.fillRect(x, tagY, w, tagH);
+    ctx.fillStyle = "#0b0c12";
+    ctx.fillRect(x, tagY, w, 3);
+    if (showPadIcon) {
+      const iconOffset = isCompact ? 34 : 52;
+      drawMiniPadIcon(x + w / 2 - iconOffset, tagY + tagH / 2 + 1);
+      drawSmashText(tagText, x + w / 2 + (isCompact ? 16 : 22), tagY + tagH / 2 + 2, w - 40, isCompact ? 22 : 26, {
+        color: "#ffffff",
+        stroke: "#0b0c12",
+        lw: 5,
+      });
+    } else {
+      drawSmashText(tagText, x + w / 2, tagY + tagH / 2 + 2, w - 24, isCompact ? 22 : 26, {
+        color: "#ffffff",
+        stroke: "#0b0c12",
+        lw: 5,
+      });
+    }
+    ctx.restore();
+
+    // Borde exterior biselado fuerte
+    ctx.save();
+    chamferPath(x, y, w, h, cutTL, 6, 6, 6);
+    ctx.strokeStyle = isReady ? "#3bff7a" : "#0b0c12";
+    ctx.lineWidth = isReady ? 5 : 4.5;
+    ctx.stroke();
+    ctx.restore();
+
+    return { skinRect, readyRect, cpuLvRect };
+  }
+
   function sceneSelect(dt) {
-    ctx.fillStyle = "#14102c";
-    ctx.fillRect(0, 0, W, H);
+    const e0 = pads.edge[0] || {};
+    const e1 = pads.edge[1] || {};
+    const is2P = game.mode === 1;
+    const hasPad2 = !!pads[1]?.connected;
 
-    richText(isSmashMode() ? "FREE FOR ALL (ESTILO SMASH) · ELIGE TU LUCHADOR" : "ELIGE A TU LUCHADOR Y APOYO", W / 2, 48, isSmashMode() ? 38 : 48, { color: "#ffd23b" });
-    pixelText("FLECHAS: ELEGIR · [ESPACIO/ENTER]: CONFIRMAR · [C]: CAMBIAR TRAJE · [+ CREAR LUCHADOR] ARRIBA", W / 2, 88, 11, "#3ff0ff");
+    const totalTiles = ROSTER.length + 1;
+    const RANDOM_IDX = ROSTER.length;
+    const clampCursor = (v, fb = 0) => {
+      if (!Number.isInteger(v) || v < 0 || v >= totalTiles) return fb;
+      if (v < ROSTER.length && isCharLocked(ROSTER[v])) return 0;
+      return v;
+    };
+    game.selCursorP1 = clampCursor(game.selCursorP1, clampCursor(game.selP1, 0));
+    game.selCursorP2 = clampCursor(game.selCursorP2, clampCursor(game.selP2, Math.min(1, Math.max(0, ROSTER.length - 1))));
 
-    const n = ROSTER.length;
-    const stepSel = (cur, d) => {
-      for (let t = 1; t <= n; t++) {
-        const nxt = (cur + t * d + n) % n;
-        if (!isCharLocked(ROSTER[nxt])) return nxt;
+    // 1. Fondos Smash (oscuro carbon arriba, banda metálica, azul-violeta abajo)
+    const topGrad = ctx.createRadialGradient(W / 2, 220, 60, W / 2, 220, 700);
+    topGrad.addColorStop(0, "#191c26");
+    topGrad.addColorStop(1, "#090a0f");
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, 424);
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,0.024)";
+    ctx.lineWidth = 2;
+    for (let lx = -240; lx < W + 240; lx += 56) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 52);
+      ctx.lineTo(lx - 180, 424);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const botGrad = ctx.createLinearGradient(0, 430, W, H);
+    botGrad.addColorStop(0, "#141d54");
+    botGrad.addColorStop(0.5, "#281b68");
+    botGrad.addColorStop(1, "#0d1132");
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, 424, W, H - 424);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 430, W, H - 430);
+    ctx.clip();
+    ctx.fillStyle = "rgba(95, 130, 255, 0.16)";
+    ctx.beginPath();
+    ctx.moveTo(0, 430);
+    ctx.lineTo(160, 430);
+    ctx.lineTo(40, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 80, 145, 0.12)";
+    ctx.beginPath();
+    ctx.moveTo(580, 430);
+    ctx.lineTo(740, 430);
+    ctx.lineTo(630, H);
+    ctx.lineTo(470, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Banda divisoria metálica
+    ctx.fillStyle = "#090a0f";
+    ctx.fillRect(0, 422, W, 9);
+    ctx.fillStyle = "#d6dce8";
+    ctx.fillRect(0, 424, W, 4);
+
+    // 2. Barra superior estilo Smash
+    const hdrGrad = ctx.createLinearGradient(0, 0, W, 0);
+    hdrGrad.addColorStop(0, "#b8141a");
+    hdrGrad.addColorStop(0.6, "#e5242b");
+    hdrGrad.addColorStop(1, "#a8141a");
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(0, 0, W, 50);
+
+    ctx.fillStyle = "#f4d826";
+    ctx.beginPath();
+    ctx.moveTo(520, 0);
+    ctx.lineTo(940, 0);
+    ctx.lineTo(916, 12);
+    ctx.lineTo(500, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#0a0b10";
+    ctx.fillRect(0, 49, W, 3);
+
+    // Botón Volver izquierda
+    const backRect = { x: 12, y: 6, w: 66, h: 38 };
+    const backHov = mouseIn(backRect.x, backRect.y, backRect.w, backRect.h);
+    ctx.save();
+    chamferPath(backRect.x, backRect.y, backRect.w, backRect.h, 4, 10, 4, 4);
+    ctx.fillStyle = backHov ? "#e5343c" : "#9c1218";
+    ctx.fill();
+    ctx.strokeStyle = backHov ? "#ffffff" : "#101218";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // Flecha de retorno blanca
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(34, 31);
+    ctx.lineTo(48, 31);
+    ctx.arc(48, 25, 6, Math.PI / 2, -Math.PI / 2, true);
+    ctx.lineTo(35, 19);
+    ctx.moveTo(41, 14);
+    ctx.lineTo(34, 19);
+    ctx.lineTo(41, 24);
+    ctx.stroke();
+    ctx.restore();
+
+    // Banner amarillo de modo de combate
+    const modeRect = { x: 108, y: 6, w: 460, h: 38 };
+    const modeHov = mouseIn(modeRect.x, modeRect.y, modeRect.w, modeRect.h);
+    ctx.save();
+    chamferPath(modeRect.x, modeRect.y, modeRect.w, modeRect.h, 12, 12, 12, 12);
+    ctx.fillStyle = modeHov ? "#ffea61" : "#f4d826";
+    ctx.fill();
+    ctx.strokeStyle = "#101218";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    const modeTitle = SMASH_MODE_LABELS[game.mode] || MODES[game.mode] || "Solo Battle";
+    drawSmashText(modeTitle, modeRect.x + modeRect.w / 2 - 12, modeRect.y + modeRect.h / 2 + 1, modeRect.w - 58, 21, {
+      color: "#101218",
+      stroke: false,
+    });
+    ctx.fillStyle = "#101218";
+    ctx.beginPath();
+    ctx.moveTo(modeRect.x + modeRect.w - 30, modeRect.y + 14);
+    ctx.lineTo(modeRect.x + modeRect.w - 16, modeRect.y + 14);
+    ctx.lineTo(modeRect.x + modeRect.w - 23, modeRect.y + 25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Sub-línea informativa discreta arriba de la grilla
+    let topSubMsg = "";
+    let topSubCol = "#9ca8c9";
+    if (is2P) {
+      topSubMsg = `MANDO 1: ${pads[0].connected ? "CONECTADO" : "TECLADO"}   ·   MANDO 2: ${
+        hasPad2 ? "CONECTADO" : "TECLADO (o 2° paso con 1P)"
+      }`;
+      topSubCol = hasPad2 ? "#59ff9a" : "#ffe66d";
+    } else if (isSmashMode()) {
+      topSubMsg = "FREE FOR ALL · 3 VIDAS · DOBLE SALTO · PLATAFORMAS · KNOCKBACK %";
+      topSubCol = "#5ce8ff";
+    } else if (game.selStep === 1) {
+      topSubMsg = "PASO 2 · ELIGE AL RIVAL CPU (O ALEATORIO '?')";
+      topSubCol = "#ffd23b";
+    } else {
+      topSubMsg = bossUnlocked ? "JEFE FINAL DESBLOQUEADO · SIMONE DE PARÍS DISPONIBLE" : "ELIGE A TU LUCHADOR · BOTÓN '+ CREAR LUCHADOR' ARRIBA";
+      topSubCol = bossUnlocked ? "#7dff8a" : "#9aa4bf";
+    }
+    drawSmashText(topSubMsg, W / 2, 64, W - 80, 12, { color: topSubCol, stroke: "#090a0f", lw: 3 });
+
+    // 3. Cálculo geométrico de la grilla centrada (2 filas x 6 por defecto, hasta 3 filas si hay muchos custom)
+    const rowCount = totalTiles > 16 ? 3 : 2;
+    const rows = [];
+    let offset = 0;
+    const baseCols = Math.floor(totalTiles / rowCount);
+    const extra = totalTiles % rowCount;
+    for (let r = 0; r < rowCount; r++) {
+      const count = baseCols + (r < extra ? 1 : 0);
+      rows.push({ row: r, count, startIdx: offset });
+      offset += count;
+    }
+    const maxCols = Math.max(...rows.map((r) => r.count));
+    const gapX = 5;
+    const gapY = 5;
+    const tileH = rowCount === 3 ? 98 : 148;
+    const tileW = Math.min(176, Math.floor((W - 110 - (maxCols - 1) * gapX) / maxCols));
+    const gridTopY = rowCount === 3 ? 74 : 78;
+
+    const tiles = [];
+    for (const r of rows) {
+      const rowW = r.count * tileW + (r.count - 1) * gapX;
+      const rx0 = Math.floor((W - rowW) / 2);
+      const ry = gridTopY + r.row * (tileH + gapY);
+      for (let c = 0; c < r.count; c++) {
+        tiles.push({
+          idx: r.startIdx + c,
+          row: r.row,
+          col: c,
+          x: rx0 + c * (tileW + gapX),
+          y: ry,
+          w: tileW,
+          h: tileH,
+        });
+      }
+    }
+
+    // Hover y detección de botones X de personajes custom
+    game.selHoverIdx = -1;
+    const customDelRects = [];
+    for (const t of tiles) {
+      if (mouseIn(t.x, t.y, t.w, t.h)) game.selHoverIdx = t.idx;
+      const isRand = t.idx === RANDOM_IDX;
+      const k = !isRand ? ROSTER[t.idx] : null;
+      const cd = k ? CHARS[k] : null;
+      const locked = k ? isCharLocked(k) : false;
+      const isHovered = game.selHoverIdx === t.idx;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(t.x, t.y, t.w, t.h);
+      ctx.clip();
+
+      if (isRand) {
+        const rg = ctx.createRadialGradient(t.x + t.w / 2, t.y + t.h / 2, 10, t.x + t.w / 2, t.y + t.h / 2, t.w * 0.75);
+        rg.addColorStop(0, "#fff29e");
+        rg.addColorStop(1, "#dcc04c");
+        ctx.fillStyle = rg;
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(t.x + 6, t.y + 6, t.w - 12, t.h - 12);
+        drawSmashText("?", t.x + t.w / 2, t.y + t.h * 0.44, t.w - 20, rowCount === 3 ? 58 : 88, {
+          font: "'Lilita One', sans-serif",
+          color: "#ffffff",
+          stroke: "#181a22",
+          lw: 8,
+        });
+        drawSmashText("ALEATORIO", t.x + t.w / 2, t.y + t.h - 16, t.w - 14, rowCount === 3 ? 13 : 16, {
+          color: "#ffffff",
+          stroke: "#000000",
+          lw: 5,
+        });
+      } else if (locked) {
+        ctx.filter = "grayscale(100%) brightness(0.28)";
+        drawSmashPortraitImg(cd, t.x, t.y, t.w, t.h, false, 0);
+        ctx.filter = "none";
+        ctx.fillStyle = "rgba(12, 14, 22, 0.55)";
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+        drawSmashText("?", t.x + t.w / 2, t.y + t.h * 0.43, t.w - 20, rowCount === 3 ? 40 : 54, {
+          font: "'Lilita One', sans-serif",
+          color: "#b4bac9",
+          stroke: "#0b0c12",
+          lw: 6,
+        });
+        drawSmashText("SECRETO", t.x + t.w / 2, t.y + t.h - 16, t.w - 14, rowCount === 3 ? 13 : 16, {
+          color: "#d1d5db",
+          stroke: "#000000",
+          lw: 5,
+        });
+      } else if (cd) {
+        const bgGrad = ctx.createLinearGradient(t.x, t.y, t.x + t.w, t.y + t.h);
+        bgGrad.addColorStop(0, cd.portraitBg || cd.sc1 || "#2b6fe0");
+        bgGrad.addColorStop(1, cd.sc2 || cd.panel || "#141c3a");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+
+        // Rayo diagonal suave estilo retrato Smash
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.beginPath();
+        ctx.moveTo(t.x + t.w * 0.25, t.y);
+        ctx.lineTo(t.x + t.w * 0.72, t.y);
+        ctx.lineTo(t.x + t.w * 0.42, t.y + t.h);
+        ctx.lineTo(t.x, t.y + t.h);
+        ctx.closePath();
+        ctx.fill();
+
+        drawSmashPortraitImg(cd, t.x, t.y, t.w, t.h, false, 0);
+
+        const vig = ctx.createLinearGradient(0, t.y + t.h * 0.58, 0, t.y + t.h);
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(0,0,0,0.86)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(t.x, t.y + t.h * 0.58, t.w, t.h * 0.42);
+
+        drawSmashText(cd.short || cd.name, t.x + t.w / 2, t.y + t.h - 15, t.w - 14, rowCount === 3 ? 14 : 18, {
+          color: "#ffffff",
+          stroke: "#000000",
+          lw: 5.5,
+        });
+      }
+      ctx.restore();
+
+      // Borde del mosaico
+      ctx.save();
+      if (isRand) {
+        ctx.strokeStyle = isHovered ? "#ffffff" : "#bfc4cf";
+        ctx.lineWidth = isHovered ? 4 : 3.5;
+        ctx.strokeRect(t.x + 1.5, t.y + 1.5, t.w - 3, t.h - 3);
+        ctx.strokeStyle = "#101218";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(t.x + 4, t.y + 4, t.w - 8, t.h - 8);
+      } else {
+        ctx.strokeStyle = isHovered ? "#ffd23b" : "#0b0c12";
+        ctx.lineWidth = isHovered ? 3 : 2;
+        ctx.strokeRect(t.x, t.y, t.w, t.h);
+      }
+      ctx.restore();
+
+      // Botón X para eliminar luchadores custom desde la grilla
+      if (!isRand && k && !BASE_ROSTER_KEYS.has(k)) {
+        const delRect = { key: k, x: t.x + t.w - 22, y: t.y + 4, w: 18, h: 18 };
+        customDelRects.push(delRect);
+        const delHov = mouseIn(delRect.x, delRect.y, delRect.w, delRect.h);
+        ctx.save();
+        ctx.fillStyle = delHov ? "#ff3b4e" : "rgba(180, 24, 38, 0.85)";
+        ctx.fillRect(delRect.x, delRect.y, delRect.w, delRect.h);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(delRect.x, delRect.y, delRect.w, delRect.h);
+        drawSmashText("×", delRect.x + delRect.w / 2, delRect.y + delRect.h / 2, 14, 14, {
+          color: "#ffffff",
+          stroke: false,
+        });
+        ctx.restore();
+      }
+    }
+
+    // Fichas circulares P1 / P2 / CPU sobre los mosaicos
+    const showCpuPuck = !is2P && !isSmashMode();
+    const cpuPuckIdx = game.mode === 0 ? RANDOM_IDX : game.selCursorP2;
+    const p1Tile = tiles[game.selCursorP1];
+    const p2Tile = tiles[is2P ? game.selCursorP2 : cpuPuckIdx];
+
+    if (p1Tile) {
+      const sameTile = p2Tile && (is2P || showCpuPuck) && p2Tile.idx === p1Tile.idx;
+      drawSmashPuck(p1Tile.x + 22, p1Tile.y + 22, "P1", "#e62429");
+      if (sameTile) {
+        drawSmashPuck(p2Tile.x + p2Tile.w - 22, p2Tile.y + 22, is2P ? "P2" : "CPU", is2P ? "#1f6be8" : "#6e737d");
+      }
+    }
+    if (p2Tile && (is2P || showCpuPuck) && (!p1Tile || p2Tile.idx !== p1Tile.idx)) {
+      const px = p2Tile.idx === RANDOM_IDX ? p2Tile.x + p2Tile.w / 2 : p2Tile.x + p2Tile.w - 22;
+      const py = p2Tile.idx === RANDOM_IDX ? p2Tile.y + p2Tile.h * 0.44 : p2Tile.y + 22;
+      drawSmashPuck(px, py, is2P ? "P2" : "CPU", is2P ? "#1f6be8" : "#6e737d");
+    }
+
+    // Mano enguantada animada sobre el cursor activo
+    const gloveBob = Math.sin(game.t * 5.2) * 3.5;
+    if (is2P) {
+      if (!game.p1Ready && tiles[game.selCursorP1]) {
+        const gt = tiles[game.selCursorP1];
+        drawSmashGlove(gt.x + gt.w * 0.56, gt.y + gt.h * 0.46 + gloveBob, "P1", "#e62429");
+      }
+      if (!game.p2Ready && tiles[game.selCursorP2]) {
+        const gt = tiles[game.selCursorP2];
+        const offsetX = !game.p1Ready && game.selCursorP1 === game.selCursorP2 ? 0.78 : 0.56;
+        drawSmashGlove(gt.x + gt.w * offsetX, gt.y + gt.h * 0.5 + gloveBob, "P2", "#1f6be8");
+      }
+    } else {
+      const activeIdx = game.selStep === 0 ? game.selCursorP1 : game.selCursorP2;
+      const gt = tiles[activeIdx];
+      if (gt) {
+        drawSmashGlove(
+          gt.x + gt.w * 0.56,
+          gt.y + gt.h * 0.46 + gloveBob,
+          game.selStep === 0 ? "P1" : "CPU",
+          game.selStep === 0 ? "#e62429" : "#6e737d"
+        );
+      }
+    }
+
+    // Guía inferior debajo de la grilla
+    const guideText = is2P
+      ? "1P: [WASD/CLIC] · [F/ENTER] LISTO · [C] TRAJE   |   2P: [FLECHAS] · [K/1] LISTO · [L] TRAJE   |   [ESC] VOLVER"
+      : "[WASD / FLECHAS / CLIC] ELEGIR   ·   [ENTER / ESPACIO] CONFIRMAR   ·   [C] TRAJE   ·   [TAB] CPU Lv.   ·   [ESC] VOLVER";
+    drawSmashText(guideText, W / 2, 403, W - 64, 12, { color: "#b6d8ff", stroke: "#090a0f", lw: 3 });
+
+    // 4. Tarjetas inferiores biseladas estilo Smash
+    let skinP1Rect = null;
+    let skinP2Rect = null;
+    let readyP1Rect = null;
+    let readyP2Rect = null;
+    let cpuLvRects = [];
+
+    if (isSmashMode()) {
+      const p1IsRand = game.selCursorP1 === RANDOM_IDX;
+      const p1Key = p1IsRand ? "luisluis" : ROSTER[game.selCursorP1] || "luisluis";
+      const d1 = CHARS[p1Key] || CHARS.luisluis;
+      const smashOps = buildSmashContenders(p1Key);
+      const cw = 296;
+      const ch = 266;
+      const cgap = 16;
+
+      const c0 = drawSmashCard({
+        x: 24,
+        y: 440,
+        w: cw,
+        h: ch,
+        cutTL: 26,
+        theme: "red",
+        def: d1,
+        skin: game.skinP1,
+        isRandom: p1IsRand,
+        randomTitle: "ALEATORIO",
+        tagText: "P1",
+        showPadIcon: true,
+        isCompact: true,
+        showSkinPill: true,
+        skinHint: "C",
+        showReadyStrip: true,
+        readyLabel: "¡PELEAR! ▶",
+      });
+      skinP1Rect = c0.skinRect;
+      readyP1Rect = c0.readyRect;
+
+      const smashThemes = ["blue", "gold", "green"];
+      for (let i = 0; i < 3; i++) {
+        const ck = smashOps[i] || "benja";
+        const cd = CHARS[ck] || CHARS.benja;
+        const cx = 24 + (i + 1) * (cw + cgap);
+        const cardRes = drawSmashCard({
+          x: cx,
+          y: 440,
+          w: cw,
+          h: ch,
+          cutTL: 26,
+          theme: smashThemes[i],
+          def: cd,
+          flip: true,
+          isRandom: p1IsRand,
+          randomTitle: "RIVAL ?",
+          tagText: `CPU ${i + 2}`,
+          isCompact: true,
+          showCpuLv: true,
+          diffIdxNow: diffIdx,
+        });
+        if (cardRes.cpuLvRect) cpuLvRects.push(cardRes.cpuLvRect);
+      }
+    } else {
+      const p1IsRand = game.selCursorP1 === RANDOM_IDX;
+      const d1 = CHARS[ROSTER[p1IsRand ? game.selP1 : game.selCursorP1]] || CHARS.luisluis;
+      const p1Res = drawSmashCard({
+        x: 24,
+        y: 440,
+        w: 604,
+        h: 266,
+        cutTL: 34,
+        theme: "red",
+        def: d1,
+        skin: game.skinP1,
+        flip: false,
+        isRandom: p1IsRand,
+        randomTitle: "ALEATORIO",
+        randomSub: "LUCHADOR AL AZAR",
+        tagText: "P1",
+        showPadIcon: true,
+        isReady: is2P ? game.p1Ready : game.selStep === 1,
+        isCompact: false,
+        showSkinPill: true,
+        skinHint: "C",
+        showReadyStrip: true,
+        readyLabel: is2P
+          ? game.p1Ready
+            ? "✓ JUGADOR 1 LISTO"
+            : "Jugador 1 · ¡LISTO! ▶"
+          : game.selStep === 1
+            ? "✓ JUGADOR 1 LISTO"
+            : "Jugador 1 · CONFIRMAR ▶",
+      });
+      skinP1Rect = p1Res.skinRect;
+      readyP1Rect = p1Res.readyRect;
+
+      const cpuIsArcade = !is2P && game.mode === 0;
+      const p2IsRand = cpuIsArcade || game.selCursorP2 === RANDOM_IDX;
+      const d2 = CHARS[ROSTER[p2IsRand ? game.selP2 : game.selCursorP2]] || CHARS.benja;
+      const p2Res = drawSmashCard({
+        x: 652,
+        y: 440,
+        w: 604,
+        h: 266,
+        cutTL: 34,
+        theme: is2P ? "blue" : "gray",
+        def: d2,
+        skin: game.skinP2,
+        flip: true,
+        isRandom: p2IsRand,
+        randomTitle: cpuIsArcade ? "RIVAL DE RUTA" : "ALEATORIO",
+        randomSub: cpuIsArcade ? "ESCALERA ARCADE + JEFE FINAL" : "RIVAL AL AZAR",
+        tagText: is2P ? "P2" : "CPU",
+        showPadIcon: is2P,
+        isReady: is2P && game.p2Ready,
+        isCompact: false,
+        showCpuLv: !is2P,
+        diffIdxNow: diffIdx,
+        showSkinPill: is2P || (!cpuIsArcade && !p2IsRand),
+        skinHint: is2P ? "L" : "C",
+        showReadyStrip: is2P,
+        readyLabel: game.p2Ready ? "✓ JUGADOR 2 LISTO" : "Jugador 2 · ¡LISTO! ▶",
+      });
+      skinP2Rect = p2Res.skinRect;
+      readyP2Rect = p2Res.readyRect;
+      if (p2Res.cpuLvRect) cpuLvRects.push(p2Res.cpuLvRect);
+    }
+
+    // 5. Funciones de navegación 2D y confirmación
+    const stepHorizontal = (cur, dir) => {
+      for (let t = 1; t <= totalTiles; t++) {
+        const nxt = (cur + t * dir + totalTiles) % totalTiles;
+        if (nxt === RANDOM_IDX || !isCharLocked(ROSTER[nxt])) return nxt;
       }
       return cur;
     };
-    if (uiLeft()) {
-      if (game.selStep === 0) game.selP1 = stepSel(game.selP1, -1);
-      else game.selP2 = stepSel(game.selP2, -1);
-      SFX.move();
-    }
-    if (uiRight()) {
-      if (game.selStep === 0) game.selP1 = stepSel(game.selP1, 1);
-      else game.selP2 = stepSel(game.selP2, 1);
-      SFX.move();
-    }
-    if (jp("KeyC")) {
-      if (game.selStep === 0) game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
-      else game.skinP2 = (game.skinP2 + 1) % SKIN_FILTERS.length;
-      SFX.Bell ? SFX.bikeBell() : SFX.move();
-    }
 
-    const d1 = CHARS[ROSTER[game.selP1]] || CHARS.luisluis;
-    const d2 = CHARS[ROSTER[game.selP2]] || CHARS.benja;
-
-    // Panel Izquierdo Jugador 1
-    ctx.fillStyle = d1.panel || "#1e56d9";
-    ctx.fillRect(36, 118, 520, 410);
-    ctx.strokeStyle = "#ffd23b";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(36, 118, 520, 410);
-
-    portrait(d1, 56, 138, 190, 230, false, game.skinP1);
-    // Si tiene foto o skin alternativo oficial, mostrar miniatura verificada acorde al traje
-    const ref1Key = d1.altSkinKey && (game.skinP1 % SKINS.length) === d1.altSkinIdx ? d1.altSkinKey : d1.key;
-    const ref1 = IMG["ref-" + ref1Key];
-    if (isDrawable(ref1)) {
-      ctx.drawImage(ref1, 56, 378, 95, 130);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(56, 378, 95, 130);
-      pixelText("REF OFICIAL", 103, 518, 8, "#ffd23b");
-    }
-
-    richText(d1.name, 265, 162, d1.name.length > 18 ? 19 : 34, { color: "#ffe14a", align: "left" });
-    pixelText(d1.title, 265, 196, 10, "#ffffff", "left");
-    pixelText(`TRAJE: ${getSkinName(d1, game.skinP1)} (TECLA C)`, 265, 224, 10, "#3ff0ff", "left");
-    pixelText("PODER: " + d1.special.name, 265, 258, 8, "#ffe14a", "left");
-    pixelText("SÚPER: " + d1.superMove.name, 265, 282, 8, "#ffae1f", "left");
-    pixelText(d1.ultraName, 265, 306, 8, "#3ff0ff", "left");
-    pixelText("APOYO [RB/E]: " + d1.assistName, 265, 330, 8, "#7dff4d", "left");
-    pixelText("REMATE: " + d1.fatalName, 265, 354, 8, "#ff5c77", "left");
-
-    // Dibujar Bicicleta Gravel #49 si es ciclista o Canguro Boxeador si es El Neke Vera
-    if (d1.isCyclist && isDrawable(IMG["bike-49"])) {
-      ctx.drawImage(IMG["bike-49"], 310, 380, 210, 140);
-    } else if (d1.key === "pux" && isDrawable(IMG["pux-milf5"])) {
-      const mim = IMG["pux-milf5"];
-      const mh = 148;
-      const mw = (mh * (mim.naturalWidth || mim.width)) / (mim.naturalHeight || mim.height);
-      ctx.drawImage(mim, 410 - mw / 2, 376, mw, mh);
-    } else if (d1.key === "nekevera" && isDrawable(IMG["nekevera-canguro"])) {
-      const kim = IMG["nekevera-canguro"];
-      const kh = 148;
-      const kw = (kh * (kim.naturalWidth || kim.width)) / (kim.naturalHeight || kim.height);
-      ctx.drawImage(kim, 410 - kw / 2, 376, kw, kh);
-    }
-
-    // Panel Derecho Jugador 2 / CPU (o 3 Rivales Smash en Free For All)
-    if (isSmashMode()) {
-      const smashOps = buildSmashContenders(d1.key);
-      ctx.fillStyle = "#241442";
-      ctx.fillRect(W - 556, 118, 520, 410);
-      ctx.strokeStyle = "#3ff0ff";
-      ctx.lineWidth = 5;
-      ctx.strokeRect(W - 556, 118, 520, 410);
-      richText("FREE FOR ALL · 4 LUCHADORES", W - 296, 154, 28, { color: "#ffd23b" });
-      pixelText("3 VIDAS · DOBLE SALTO · PLATAFORMAS · KNOCKBACK %", W - 296, 186, 9, "#3ff0ff");
-      smashOps.forEach((ck, idx) => {
-        const cd = CHARS[ck] || CHARS.benja;
-        const bx = W - 534 + idx * 164;
-        portrait(cd, bx, 215, 146, 180, true, 0);
-        richText(SMASH_TAGS[idx + 1], bx + 73, 415, 20, { color: SMASH_COLORS[idx + 1] });
-        pixelText(cd.short, bx + 73, 442, 9, "#ffffff");
-      });
-      pixelText("PULSA [ENTER] O [ESPACIO] PARA ELEGIR ESCENARIO SMASH", W - 296, 495, 9, "#7dff4d");
-    } else {
-      ctx.fillStyle = d2.panel || "#a81428";
-      ctx.fillRect(W - 556, 118, 520, 410);
-      ctx.strokeStyle = "#ff3b4e";
-      ctx.lineWidth = 5;
-      ctx.strokeRect(W - 556, 118, 520, 410);
-      portrait(d2, W - 246, 138, 190, 230, true, game.skinP2);
-      const ref2Key = d2.altSkinKey && (game.skinP2 % SKINS.length) === d2.altSkinIdx ? d2.altSkinKey : d2.key;
-      const ref2 = IMG["ref-" + ref2Key];
-      if (isDrawable(ref2)) {
-        ctx.drawImage(ref2, W - 151, 378, 95, 130);
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(W - 151, 378, 95, 130);
-        pixelText("REF OFICIAL", W - 103, 518, 8, "#ffd23b");
-      }
-      richText(d2.name, W - 265, 162, d2.name.length > 18 ? 19 : 34, { color: "#ffe14a", align: "right" });
-      pixelText(d2.title, W - 265, 196, 10, "#ffffff", "right");
-      pixelText(`TRAJE: ${getSkinName(d2, game.skinP2)} (TECLA C)`, W - 265, 224, 10, "#3ff0ff", "right");
-      pixelText("PODER: " + d2.special.name, W - 265, 258, 8, "#ffe14a", "right");
-      pixelText("SÚPER: " + d2.superMove.name, W - 265, 282, 8, "#ffae1f", "right");
-      pixelText(d2.ultraName, W - 265, 306, 8, "#3ff0ff", "right");
-      pixelText("APOYO: " + d2.assistName, W - 265, 330, 8, "#7dff4d", "right");
-    }
-
-    // Grilla inferior de tarjetas de personajes
-    const cardW = Math.min(180, Math.floor((W - 120) / n) - 12);
-    const totalW = n * (cardW + 12) - 12;
-    const gx0 = (W - totalW) / 2;
-    for (let i = 0; i < n; i++) {
-      const k = ROSTER[i];
-      const cd = CHARS[k];
-      const locked = isCharLocked(k);
-      const cx = gx0 + i * (cardW + 12),
-        cy = 555,
-        ch = 135;
-      if (mouseIn(cx, cy, cardW, ch) && mouse.clicked) {
-        if (locked) {
-          SFX.back();
-        } else {
-          if (game.selStep === 0) game.selP1 = i;
-          else game.selP2 = i;
-          SFX.move();
+    const stepVertical = (cur, dy) => {
+      const curTile = tiles[cur];
+      if (!curTile) return cur;
+      const cx = curTile.x + curTile.w / 2;
+      for (let rStep = 1; rStep <= rowCount; rStep++) {
+        const targetRow = (curTile.row + dy * rStep + rowCount) % rowCount;
+        const cands = tiles.filter((t) => t.row === targetRow && (t.idx === RANDOM_IDX || !isCharLocked(ROSTER[t.idx])));
+        if (cands.length) {
+          cands.sort((a, b) => Math.abs(a.x + a.w / 2 - cx) - Math.abs(b.x + b.w / 2 - cx));
+          return cands[0].idx;
         }
       }
-      if (locked) {
-        ctx.save();
-        ctx.filter = "grayscale(100%) brightness(0.32)";
-        portrait(cd, cx, cy, cardW, ch, false, 0);
-        ctx.filter = "none";
-        ctx.fillStyle = "rgba(30, 34, 46, 0.55)";
-        ctx.fillRect(cx, cy, cardW, ch);
-        richText("?", cx + cardW / 2, cy + ch / 2 - 12, 46, { color: "#9ea4b3" });
-        pixelText("SECRETO", cx + cardW / 2, cy + ch - 32, 8, "#d1d5db");
-        pixelText("MODO HISTORIA", cx + cardW / 2, cy + ch - 14, 7, "#9ea4b3");
-        ctx.restore();
-      } else {
-        portrait(cd, cx, cy, cardW, ch, false, 0);
-        if (i === game.selP1) {
-          ctx.strokeStyle = "#ffd23b";
-          ctx.lineWidth = 6;
-          ctx.strokeRect(cx - 2, cy - 2, cardW + 4, ch + 4);
-          richText("1P", cx + 26, cy + 22, 24, { color: "#ffd23b" });
-        }
-        if (i === game.selP2) {
-          ctx.strokeStyle = "#3ff0ff";
-          ctx.lineWidth = 5;
-          ctx.strokeRect(cx + 2, cy + 2, cardW - 4, ch - 4);
-          richText(game.mode === 1 ? "2P" : "CPU", cx + cardW - 32, cy + 22, 22, { color: "#3ff0ff" });
-        }
-        richText(cd.short, cx + cardW / 2, cy + ch - 16, 18, { color: "#ffffff" });
-      }
-    }
+      return cur;
+    };
 
-    if (uiConfirm()) {
+    const resolveSelection = (cursorVal, excludeIdx = -1) => {
+      if (cursorVal === RANDOM_IDX) return pickRandomUnlocked(excludeIdx);
+      if (cursorVal >= 0 && cursorVal < ROSTER.length && !isCharLocked(ROSTER[cursorVal])) return cursorVal;
+      return pickRandomUnlocked(excludeIdx);
+    };
+
+    const confirmSolo = () => {
       SFX.select();
       if (game.selStep === 0) {
+        game.selP1 = resolveSelection(game.selCursorP1);
+        game.selCursorP1 = game.selP1;
         game.assistP1 = game.selP1;
         if (isSmashMode()) {
           game.smashContenders = buildSmashContenders(ROSTER[game.selP1] || "luisluis");
           setScene("stage");
         } else if (game.mode === 0) {
-          // Construir escalera Arcade culminando siempre en el Jefe Final: Simone de París
           const others = ROSTER.filter((k, idx) => k !== BOSS && !isCharLocked(k) && idx !== game.selP1);
           game.ladder = [...others, BOSS];
           game.ladderPos = 0;
-          game.selP2 = ROSTER.indexOf(others[0]);
+          game.selP2 = others.length ? ROSTER.indexOf(others[0]) : game.selP1;
           setScene("stage");
         } else {
           game.selStep = 1;
         }
       } else {
+        game.selP2 = resolveSelection(game.selCursorP2, game.selP1);
+        game.selCursorP2 = game.selP2;
         setScene("stage");
       }
+    };
+
+    const confirmP1_2P = () => {
+      game.selP1 = resolveSelection(game.selCursorP1);
+      game.selCursorP1 = game.selP1;
+      game.p1Ready = true;
+      SFX.select();
+    };
+
+    const confirmP2_2P = () => {
+      game.selP2 = resolveSelection(game.selCursorP2, game.selP1);
+      game.selCursorP2 = game.selP2;
+      game.p2Ready = true;
+      SFX.select();
+    };
+
+    // 6. Eventos de ratón (un único clickHandled por frame)
+    let clickHandled = false;
+    if (mouse.clicked) {
+      for (const dr of customDelRects) {
+        if (mouseIn(dr.x, dr.y, dr.w, dr.h)) {
+          deleteCustomFighter(dr.key);
+          SFX.back();
+          clickHandled = true;
+          break;
+        }
+      }
+      if (!clickHandled && mouseIn(backRect.x, backRect.y, backRect.w, backRect.h)) {
+        SFX.back();
+        if (is2P) {
+          if (game.p2Ready) game.p2Ready = false;
+          else if (game.p1Ready) game.p1Ready = false;
+          else setScene("menu");
+        } else if (game.selStep === 1) {
+          game.selStep = 0;
+        } else {
+          setScene("menu");
+        }
+        clickHandled = true;
+      }
+      if (!clickHandled && mouseIn(modeRect.x, modeRect.y, modeRect.w, modeRect.h)) {
+        const curPos = SMASH_PLAY_MODES.indexOf(game.mode);
+        game.mode = SMASH_PLAY_MODES[(curPos + 1) % SMASH_PLAY_MODES.length];
+        game.selStep = 0;
+        game.p1Ready = false;
+        game.p2Ready = false;
+        game.selCursorP1 = clampCursor(game.selP1, 0);
+        game.selCursorP2 = clampCursor(game.selP2, Math.min(1, Math.max(0, ROSTER.length - 1)));
+        SFX.move();
+        clickHandled = true;
+      }
+      if (!clickHandled && skinP1Rect && mouseIn(skinP1Rect.x, skinP1Rect.y, skinP1Rect.w, skinP1Rect.h)) {
+        game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
+        SFX.Bell ? SFX.bikeBell() : SFX.move();
+        clickHandled = true;
+      }
+      if (!clickHandled && skinP2Rect && mouseIn(skinP2Rect.x, skinP2Rect.y, skinP2Rect.w, skinP2Rect.h)) {
+        game.skinP2 = (game.skinP2 + 1) % SKIN_FILTERS.length;
+        SFX.Bell ? SFX.bikeBell() : SFX.move();
+        clickHandled = true;
+      }
+      if (!clickHandled) {
+        for (const r of cpuLvRects) {
+          if (mouseIn(r.x, r.y, r.w, r.h)) {
+            diffIdx = (diffIdx + 1) % DIFF.length;
+            SFX.move();
+            clickHandled = true;
+            break;
+          }
+        }
+      }
+      if (!clickHandled && readyP1Rect && mouseIn(readyP1Rect.x, readyP1Rect.y, readyP1Rect.w, readyP1Rect.h)) {
+        if (is2P) {
+          if (game.p1Ready) {
+            game.p1Ready = false;
+            SFX.back();
+          } else {
+            confirmP1_2P();
+          }
+        } else {
+          confirmSolo();
+        }
+        clickHandled = true;
+      }
+      if (!clickHandled && readyP2Rect && mouseIn(readyP2Rect.x, readyP2Rect.y, readyP2Rect.w, readyP2Rect.h)) {
+        if (is2P) {
+          if (game.p2Ready) {
+            game.p2Ready = false;
+            SFX.back();
+          } else {
+            confirmP2_2P();
+          }
+        }
+        clickHandled = true;
+      }
+      if (!clickHandled) {
+        for (const t of tiles) {
+          if (mouseIn(t.x, t.y, t.w, t.h)) {
+            const locked = t.idx < ROSTER.length && isCharLocked(ROSTER[t.idx]);
+            if (locked) {
+              SFX.back();
+            } else if (is2P) {
+              if (!game.p1Ready) {
+                if (game.selCursorP1 === t.idx) {
+                  confirmP1_2P();
+                } else {
+                  game.selCursorP1 = t.idx;
+                  if (t.idx < ROSTER.length) game.selP1 = t.idx;
+                  SFX.move();
+                }
+              } else if (!game.p2Ready) {
+                if (game.selCursorP2 === t.idx) {
+                  confirmP2_2P();
+                } else {
+                  game.selCursorP2 = t.idx;
+                  if (t.idx < ROSTER.length) game.selP2 = t.idx;
+                  SFX.move();
+                }
+              }
+            } else if (game.selStep === 0) {
+              if (game.selCursorP1 === t.idx) {
+                confirmSolo();
+              } else {
+                game.selCursorP1 = t.idx;
+                if (t.idx < ROSTER.length) game.selP1 = t.idx;
+                SFX.move();
+              }
+            } else {
+              if (game.selCursorP2 === t.idx) {
+                confirmSolo();
+              } else {
+                game.selCursorP2 = t.idx;
+                if (t.idx < ROSTER.length) game.selP2 = t.idx;
+                SFX.move();
+              }
+            }
+            clickHandled = true;
+            break;
+          }
+        }
+      }
     }
-    if (uiBack()) {
-      SFX.back();
-      if (game.selStep === 1) game.selStep = 0;
-      else setScene("menu");
+
+    // 7. Controles de teclado / gamepad (2D + confirmar + volver + dificultad)
+    let p1Back = false;
+    let p2Back = false;
+    if (is2P) {
+      const wasP1Ready = game.p1Ready;
+      const p1Left = anyPressed("a") || !!e0.left;
+      const p1Right = anyPressed("d") || !!e0.right;
+      const p1Up = anyPressed("w") || !!e0.up;
+      const p1Down = anyPressed("s") || !!e0.down;
+      const p1Skin = jp("KeyC") || !!(e0.x || e0.y || e0.lb || e0.rb);
+      const p1Confirm = anyPressed("f", " ", "enter") || !!(e0.a || e0.start);
+      p1Back = anyPressed("escape", "backspace") || !!(e0.b || e0.back);
+
+      const p2Left = anyPressed("arrowleft") || !!e1.left || (!hasPad2 && wasP1Ready && p1Left);
+      const p2Right = anyPressed("arrowright") || !!e1.right || (!hasPad2 && wasP1Ready && p1Right);
+      const p2Up = anyPressed("arrowup") || !!e1.up || (!hasPad2 && wasP1Ready && p1Up);
+      const p2Down = anyPressed("arrowdown") || !!e1.down || (!hasPad2 && wasP1Ready && p1Down);
+      const p2Skin = anyPressed("l", "m", "3") || !!(e1.x || e1.y || e1.lb || e1.rb) || (!hasPad2 && wasP1Ready && p1Skin);
+      const p2Confirm = anyPressed("k", "1") || !!(e1.a || e1.start) || (!hasPad2 && wasP1Ready && p1Confirm);
+      p2Back = !!(e1.b || e1.back);
+
+      if (!game.p1Ready) {
+        if (p1Left) {
+          game.selCursorP1 = stepHorizontal(game.selCursorP1, -1);
+          if (game.selCursorP1 < ROSTER.length) game.selP1 = game.selCursorP1;
+          SFX.move();
+        }
+        if (p1Right) {
+          game.selCursorP1 = stepHorizontal(game.selCursorP1, 1);
+          if (game.selCursorP1 < ROSTER.length) game.selP1 = game.selCursorP1;
+          SFX.move();
+        }
+        if (p1Up) {
+          game.selCursorP1 = stepVertical(game.selCursorP1, -1);
+          if (game.selCursorP1 < ROSTER.length) game.selP1 = game.selCursorP1;
+          SFX.move();
+        }
+        if (p1Down) {
+          game.selCursorP1 = stepVertical(game.selCursorP1, 1);
+          if (game.selCursorP1 < ROSTER.length) game.selP1 = game.selCursorP1;
+          SFX.move();
+        }
+        if (p1Skin) {
+          game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
+          SFX.Bell ? SFX.bikeBell() : SFX.move();
+        }
+        if (p1Confirm && !clickHandled) confirmP1_2P();
+      }
+      if (!game.p2Ready) {
+        if (p2Left) {
+          game.selCursorP2 = stepHorizontal(game.selCursorP2, -1);
+          if (game.selCursorP2 < ROSTER.length) game.selP2 = game.selCursorP2;
+          SFX.move();
+        }
+        if (p2Right) {
+          game.selCursorP2 = stepHorizontal(game.selCursorP2, 1);
+          if (game.selCursorP2 < ROSTER.length) game.selP2 = game.selCursorP2;
+          SFX.move();
+        }
+        if (p2Up) {
+          game.selCursorP2 = stepVertical(game.selCursorP2, -1);
+          if (game.selCursorP2 < ROSTER.length) game.selP2 = game.selCursorP2;
+          SFX.move();
+        }
+        if (p2Down) {
+          game.selCursorP2 = stepVertical(game.selCursorP2, 1);
+          if (game.selCursorP2 < ROSTER.length) game.selP2 = game.selCursorP2;
+          SFX.move();
+        }
+        if (p2Skin) {
+          game.skinP2 = (game.skinP2 + 1) % SKIN_FILTERS.length;
+          SFX.Bell ? SFX.bikeBell() : SFX.move();
+        }
+        if (p2Confirm && !clickHandled) confirmP2_2P();
+      }
+
+      if (p1Back) {
+        SFX.back();
+        if (game.p1Ready) game.p1Ready = false;
+        else if (!hasPad2 && game.p2Ready) game.p2Ready = false;
+        else {
+          setScene("menu");
+          return;
+        }
+      }
+      if (p2Back) {
+        SFX.back();
+        if (game.p2Ready) game.p2Ready = false;
+        else if (!game.p1Ready) {
+          setScene("menu");
+          return;
+        }
+      }
+      if (game.p1Ready && game.p2Ready) {
+        game.assistP1 = game.selP1;
+        setScene("stage");
+      }
+    } else {
+      const activeCursor = game.selStep === 0 ? "selCursorP1" : "selCursorP2";
+      const activeSel = game.selStep === 0 ? "selP1" : "selP2";
+      if (uiLeft() || !!e0.left) {
+        game[activeCursor] = stepHorizontal(game[activeCursor], -1);
+        if (game[activeCursor] < ROSTER.length) game[activeSel] = game[activeCursor];
+        SFX.move();
+      }
+      if (uiRight() || !!e0.right) {
+        game[activeCursor] = stepHorizontal(game[activeCursor], 1);
+        if (game[activeCursor] < ROSTER.length) game[activeSel] = game[activeCursor];
+        SFX.move();
+      }
+      if (uiUp() || !!e0.up) {
+        game[activeCursor] = stepVertical(game[activeCursor], -1);
+        if (game[activeCursor] < ROSTER.length) game[activeSel] = game[activeCursor];
+        SFX.move();
+      }
+      if (uiDown() || !!e0.down) {
+        game[activeCursor] = stepVertical(game[activeCursor], 1);
+        if (game[activeCursor] < ROSTER.length) game[activeSel] = game[activeCursor];
+        SFX.move();
+      }
+      if (jp("KeyC") || !!(e0.x || e0.y || e0.lb || e0.rb)) {
+        if (game.selStep === 0) game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
+        else game.skinP2 = (game.skinP2 + 1) % SKIN_FILTERS.length;
+        SFX.Bell ? SFX.bikeBell() : SFX.move();
+      }
+      if (jp("Tab")) {
+        diffIdx = (diffIdx + 1) % DIFF.length;
+        SFX.move();
+      }
+      if (!clickHandled && (uiConfirm() || !!(e0.a || e0.start))) {
+        confirmSolo();
+      }
+      if (uiBack() || !!(e0.b || e0.back)) {
+        SFX.back();
+        if (game.selStep === 1) game.selStep = 0;
+        else setScene("menu");
+      }
     }
   }
 
@@ -6959,6 +8438,7 @@
     drawAssists();
     drawPuxUltraWorld(fighters);
     for (const f of fighters) f.draw();
+    drawIgnacioUltraWorld(fighters);
     drawProjectiles();
     drawSparks(dt);
 
@@ -7013,6 +8493,7 @@
     }
     drawSmokeFog(dt);
     drawCondonRain();
+    drawIgnacioUltraHud(fighters);
 
     // Globos de diálogo, textos flotantes y HUD
     drawBubbles();
@@ -7064,7 +8545,7 @@
       ctx.fillStyle = "rgba(8, 4, 22, 0.82)";
       ctx.fillRect(0, 0, W, H);
       richText("JUEGO EN PAUSA", W / 2, 220, 62, { color: "#ffd23b" });
-      richText("PULSA [ESC] PARA CONTINUAR · [M] LISTA DE PODERES · [BACKSPACE] MENÚ", W / 2, 320, 26, { color: "#ffffff" });
+      richText("PULSA [ESC / START] CONTINUAR · [M] PODERES · [BACKSPACE / B] MENÚ", W / 2, 320, 26, { color: "#ffffff" });
       if (jp("Backspace")) {
         game.paused = false;
         setScene("menu");
@@ -7180,25 +8661,146 @@
   function scenePad(dt) {
     ctx.fillStyle = "#120d28";
     ctx.fillRect(0, 0, W, H);
-    richText("DETECTOR DE MANDOS ARCADE / USB / BLUETOOTH", W / 2, 72, 44, { color: "#ffd23b" });
+    richText("DETECTOR DE MANDOS ARCADE / USB / BLUETOOTH", W / 2, 54, 40, { color: "#ffd23b" });
+    pixelText(
+      `DETECTADOS POR EL NAVEGADOR: ${pads.count} MANDO(S)`,
+      W / 2,
+      98,
+      12,
+      pads.count >= 2 ? "#3bff7a" : "#3ff0ff"
+    );
+
+    const btns = [
+      ["left", "←"],
+      ["right", "→"],
+      ["up", "↑"],
+      ["down", "↓"],
+      ["a", "A"],
+      ["b", "B"],
+      ["x", "X"],
+      ["y", "Y"],
+      ["lb", "LB"],
+      ["rb", "RB"],
+      ["lt", "LT"],
+      ["rt", "RT"],
+      ["start", "START"],
+    ];
+
     for (let i = 0; i < 2; i++) {
       const p = pads[i];
-      const y = 220 + i * 180;
+      const cy = 128 + i * 215;
       ctx.fillStyle = p.connected ? "#16382c" : "#281a3b";
-      ctx.fillRect(140, y - 55, W - 280, 120);
+      ctx.fillRect(80, cy, W - 160, 190);
       ctx.strokeStyle = p.connected ? "#3bff7a" : "#ff3b4e";
       ctx.lineWidth = 4;
-      ctx.strokeRect(140, y - 55, W - 280, 120);
+      ctx.strokeRect(80, cy, W - 160, 190);
+
       richText(
-        `JUGADOR ${i + 1}: ${p.connected ? "CONECTADO (" + p.name.slice(0, 32) + ")" : "USANDO TECLADO (CONECTA UN MANDO USB/BT)"}`,
-        W / 2,
-        y,
-        28,
-        { color: "#ffffff" }
+        `JUGADOR ${i + 1}: ${p.connected ? `CONECTADO (SLOT #${p.index})` : "NO DETECTADO (USANDO TECLADO)"}`,
+        108,
+        cy + 30,
+        24,
+        { color: p.connected ? "#3bff7a" : "#ffffff", align: "left" }
       );
+
+      if (p.connected) {
+        pixelText(
+          `${(p.name || "MANDO GENERICO").slice(0, 56)}  ·  MAPEO: ${p.mapping || "raw"}`,
+          108,
+          cy + 62,
+          10,
+          "#9fe3ff",
+          "left"
+        );
+
+        const sx = 170;
+        const sy = cy + 128;
+        ctx.fillStyle = "#0d1e19";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#3ff0ff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx - 30, sy);
+        ctx.lineTo(sx + 30, sy);
+        ctx.moveTo(sx, sy - 30);
+        ctx.lineTo(sx, sy + 30);
+        ctx.stroke();
+
+        const [ax, ay] = pads.axes[i] || [0, 0];
+        ctx.fillStyle = "#ffd23b";
+        ctx.beginPath();
+        ctx.arc(sx + clamp(ax, -1, 1) * 26, sy + clamp(ay, -1, 1) * 26, 9, 0, Math.PI * 2);
+        ctx.fill();
+        pixelText("STICK", sx, cy + 174, 8, "#9fe3ff");
+
+        const raw = pads.raw[i] || {};
+        btns.forEach(([key, lbl], bi) => {
+          const row = bi < 7 ? 0 : 1;
+          const col = bi < 7 ? bi : bi - 7;
+          const bw = 112;
+          const bh = 36;
+          const bx = 250 + col * (bw + 12);
+          const by = cy + 88 + row * 46;
+          const active = !!raw[key];
+          ctx.fillStyle = active ? "#ffd23b" : "#0e221b";
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = active ? "#ffffff" : "#3ff0ff";
+          ctx.lineWidth = active ? 3 : 1.5;
+          ctx.strokeRect(bx, by, bw, bh);
+          pixelText(lbl, bx + bw / 2, by + bh / 2, 10, active ? "#14102c" : "#ffffff", "center", null);
+        });
+      } else {
+        pixelText("CONECTA EL MANDO Y APRETA CUALQUIER BOTON PARA ACTIVARLO", W / 2, cy + 115, 12, "#ffe14a");
+      }
     }
-    pixelText("PULSA [ESC] O [ENTER] PARA VOLVER AL MENÚ", W / 2, H - 34, 12, "#3ff0ff");
-    if (uiBack() || uiConfirm()) setScene("menu");
+
+    if (pads.count < 2) {
+      pixelText("SI TIENES 2 MANDOS DE XBOX Y SOLO APARECE 1: APRETA UN BOTON EN EL 2° MANDO,", W / 2, 560, 10, "#ff9f43");
+      pixelText("REVISA QUE ESTE CONECTADO EN BLUETOOTH/USB DE WINDOWS O DESACTIVA COPILOTO", W / 2, 582, 10, "#ff9f43");
+    }
+
+    const canSwap = pads.count >= 2;
+    const swapRect = { x: 160, y: 618, w: 460, h: 48 };
+    const backRect = { x: 660, y: 618, w: 460, h: 48 };
+
+    ctx.fillStyle = canSwap ? "#24184a" : "#19132e";
+    ctx.fillRect(swapRect.x, swapRect.y, swapRect.w, swapRect.h);
+    ctx.strokeStyle = canSwap ? (pads.swapped ? "#3bff7a" : "#ffd23b") : "#4d4270";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(swapRect.x, swapRect.y, swapRect.w, swapRect.h);
+    pixelText(
+      pads.swapped ? "⇄ INTERCAMBIAR P1 <-> P2 (INVERTIDO)" : "⇄ INTERCAMBIAR P1 <-> P2 (TAB/BACK)",
+      swapRect.x + swapRect.w / 2,
+      swapRect.y + 24,
+      9,
+      canSwap ? "#ffffff" : "#776e99"
+    );
+
+    ctx.fillStyle = "#3b1628";
+    ctx.fillRect(backRect.x, backRect.y, backRect.w, backRect.h);
+    ctx.strokeStyle = "#ff3b4e";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(backRect.x, backRect.y, backRect.w, backRect.h);
+    pixelText("◀ VOLVER AL MENU (ESC / START)", backRect.x + backRect.w / 2, backRect.y + 24, 10, "#ffffff");
+
+    pixelText("PRUEBA TODOS LOS BOTONES AQUI SIN SALIR · SOLO [ESC] O [START] VUELVEN AL MENU", W / 2, 690, 9, "#9fe3ff");
+
+    const e0 = pads.edge[0] || {};
+    const e1 = pads.edge[1] || {};
+    if (canSwap && (jp("Tab") || e0.back || e1.back || (mouse.clicked && mouseIn(swapRect.x, swapRect.y, swapRect.w, swapRect.h)))) {
+      pads.swapped = !pads.swapped;
+      SFX.select();
+    }
+    if (uiBack() || e0.start || e1.start || (mouse.clicked && mouseIn(backRect.x, backRect.y, backRect.w, backRect.h))) {
+      SFX.back();
+      setScene("menu");
+    }
   }
 
   function sceneSecrets(dt) {
@@ -7472,6 +9074,7 @@
     game,
     setScene,
     startMatch,
+    deleteCustomFighter,
     CHARS,
     ROSTER,
     getStats: () => ({
