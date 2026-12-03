@@ -13,6 +13,11 @@
   const ROUND_TIME = 99;
   const MAX_HP = 100;
   const MAX_POWER = 300;
+  const COST_SPECIAL = 100; // 1 barra: Especial (proyectil) o Combo Breaker
+  const COST_SUPER = 200; // 2 barras: Súper único de personaje
+  const COST_ULTRA = 300; // 3 barras: Ultra Combo devastador
+  const DASH_MOVE_CD = 3.5;
+  const TAUNT_CD = 2.5;
   const VERSION = "NIMBUS v3.0 · EDICIÓN CHILENA CONCHETUFIGHT";
 
   const canvas = document.getElementById("game");
@@ -189,6 +194,7 @@
       hpunch: ["v"],
       kick: ["g"],
       hkick: ["b"],
+      powerKey: ["x"],
       special: ["r", " "],
       ultraKey: ["h"],
       fatalKey: ["c"],
@@ -205,6 +211,7 @@
       hpunch: [",", "2"],
       kick: ["l", "3"],
       hkick: [".", "4"],
+      powerKey: ["i"],
       special: ["o", "5"],
       ultraKey: ["6"],
       fatalKey: ["7"],
@@ -308,6 +315,7 @@
   const padUiCache = {
     padScene: "",
     specialLabel: "",
+    specialDim: null,
     ultraLabel: "",
     ultraDim: null,
     ultraPulse: null,
@@ -509,15 +517,25 @@
       const isFinish = game.phase === "finish";
       let spLbl = "ESPECIAL";
       if (isFinish) spLbl = "HUMILLAR";
-      else if (p1.power >= 200) spLbl = "ULTRA!";
-      else if (p1.power >= 100) spLbl = "SÚPER!";
-      if (padEls.specialBtn && padUiCache.specialLabel !== spLbl) {
-        padUiCache.specialLabel = spLbl;
-        padEls.specialBtn.textContent = spLbl;
+      else if (p1.power >= COST_ULTRA) spLbl = "ULTRA!";
+      else if (p1.power >= COST_SUPER) spLbl = "SÚPER!";
+      else if (p1.power >= COST_SPECIAL) spLbl = "ESPECIAL!";
+      const spReady = isFinish || p1.power >= COST_SPECIAL;
+      const spDim = !spReady;
+      if (padEls.specialBtn) {
+        if (padUiCache.specialLabel !== spLbl) {
+          padUiCache.specialLabel = spLbl;
+          padEls.specialBtn.textContent = spLbl;
+        }
+        if (padUiCache.specialDim !== spDim) {
+          padUiCache.specialDim = spDim;
+          padEls.specialBtn.classList.toggle("is-dim", spDim);
+          padEls.specialBtn.classList.toggle("is-ready", spReady);
+        }
       }
 
       const ulLbl = isFinish ? "¡PEBRE!" : "ULTRA";
-      const ulReady = isFinish || p1.power >= 200;
+      const ulReady = isFinish || p1.power >= COST_ULTRA;
       const ulDim = !ulReady;
       if (padEls.ultraBtn) {
         if (padUiCache.ultraLabel !== ulLbl) {
@@ -3664,13 +3682,13 @@
     ch.taunts = [[`${k}_taunt`, fd.voiceLines.taunt], ...(ch.taunts || []).slice(0, 1)];
     ch.win = [`${k}_win`, fd.voiceLines.win];
     ch.movelist = [
-      ["↓ ↘ → + [X]  (O TECLA O / R)", `PODER: ${fd.special.name.toUpperCase()} — ${fd.special.desc}`],
-      ["↓ ↙ ← + [A]  (O TECLA Q / LT)", `DASH: ${fd.dashMove.name.toUpperCase()} — ${fd.dashMove.desc}`],
-      ["[RT] / [L]  (1 BARRA)", `SÚPER: ${fd.superMove.name.toUpperCase()} — ${fd.superMove.desc}`],
-      ["[M] / [H] / ←+[RT]  (2 BARRAS)", `ULTRA: ${fd.ultraMove.name.toUpperCase()} — ${fd.ultraMove.desc}`],
-      ["[RB]  (TECLA E / P)", `APOYO: LLAMA A ${fd.assistPartnerLabel.toUpperCase()} ("${fd.voiceLines.assist}")`],
+      ["↓ ↘ → + [X]  (O / R · 1 BARRA)", `ESPECIAL: ${fd.special.name.toUpperCase()} — ${fd.special.desc}`],
+      ["↓ ↙ ← + [A]  (Q / LT · CD 3.5s)", `DASH: ${fd.dashMove.name.toUpperCase()} — ${fd.dashMove.desc}`],
+      ["[R] / [L] / [RT]  (2 BARRAS)", `SÚPER: ${fd.superMove.name.toUpperCase()} — ${fd.superMove.desc}`],
+      ["[M] / [H] / [RT]  (3 BARRAS)", `ULTRA: ${fd.ultraMove.name.toUpperCase()} — ${fd.ultraMove.desc}`],
+      ["[E] / [P] / [RB]  (CD 8s)", `APOYO: LLAMA A ${fd.assistPartnerLabel.toUpperCase()} ("${fd.voiceLines.assist}")`],
       ["[C] / ↓ ↓ + [Y]  (EN ¡ACÁBALO!)", `NIMBUSALITY: ${fd.fatalMove.name.toUpperCase()} — ${fd.fatalMove.desc}`],
-      ["[T] / [LB]", `BURLA (+PODER): "${fd.voiceLines.taunt}"`],
+      ["[T] / [LB]  (CD 2.5s)", `BURLA (+PODER): "${fd.voiceLines.taunt}"`],
       ["[X]→[X]→[Y]→[B] · →↓↘+[Y]", "COMBO CADENA · GANCHO ANTIAÉREO · ←+[X] AGARRE"],
     ];
   }
@@ -3743,12 +3761,12 @@
       ],
       win: ["cust_win", c.quote || "¡VICTORIA IMPECABLE!"],
       movelist: [
-        ["↓ ↘ → + [X]  (O R)", (c.specialName || "PODER ESPECIAL").toUpperCase()],
-        ["[RB]  (TECLA E / O)", "APOYO: " + (c.assistName || "ASISTENCIA").toUpperCase()],
-        ["← + [RT]  (2 BARRAS)", "SÚPER: " + (c.superName || "SUPERPODER").toUpperCase()],
-        ["[RT]  (3 BARRAS · L)", "ULTRA: " + (c.ultraName || "ULTRA COMBO").toUpperCase()],
+        ["↓ ↘ → + [X]  (O / R · 1 BARRA)", "ESPECIAL: " + (c.specialName || "PODER ESPECIAL").toUpperCase()],
+        ["[RB]  (E / P · CD 8s)", "APOYO: " + (c.assistName || "ASISTENCIA").toUpperCase()],
+        ["[R] / [L] / [RT]  (2 BARRAS)", "SÚPER: " + (c.superName || "SUPERPODER").toUpperCase()],
+        ["[M] / [H] / [RT]  (3 BARRAS)", "ULTRA: " + (c.ultraName || "ULTRA COMBO").toUpperCase()],
         ["↓ ↓ + [RT]  (EN ¡ACABA CON ÉL!)", "HUMILLACIÓN SECRETA"],
-        ["↓ ↓ + [Y]   (EN ¡ACABA CON ÉL!)", "REMATE: " + (c.fatalName || "FATALIDAD").toUpperCase()],
+        ["[C] / ↓ ↓ + [Y]  (EN ¡ACABA CON ÉL!)", "REMATE: " + (c.fatalName || "FATALIDAD").toUpperCase()],
       ],
     };
     def.frames = buildCharSprites(key, def);
@@ -4323,6 +4341,8 @@
       this.bloodT = 0;
       this.carCd = 0;
       this.shotCd = 0;
+      this.tauntCd = 0;
+      this.noMeterCd = 0;
       this.lastJokeT = -9;
       this.rage = false;
       this.gone = false;
@@ -4479,15 +4499,23 @@
       else SFX.whoosh();
     }
 
+    notifyNoMeter(bars = 1) {
+      if (this.cpu || (this.noMeterCd || 0) > 0) return;
+      this.noMeterCd = 0.85;
+      tone(190, 0.08, "square", 0.22);
+      const txt = bars === 1 ? "¡FALTA 1 BARRA!" : `¡FALTAN ${bars} BARRAS!`;
+      popText(this.x, GROUND - this.y - 310, txt, { size: 22, color: "#ff7a7a", life: 0.7 });
+    }
+
     startDashSpecial(opp) {
       if (this.dashMoveCd > 0) {
-        // Fallback: dash normal rápido si está en cooldown
+        // Fallback: dash normal rápido de movimiento (sin hitbox ni daño) mientras está en cooldown
         this.vx = this.facing * (this.dashSpeed || 680);
         SFX.whoosh();
         return;
       }
       const dm = this.def.dashMove || { name: "EMBISTIDA", kind: "default" };
-      this.dashMoveCd = 2.4;
+      this.dashMoveCd = DASH_MOVE_CD;
       this.mv = null;
       this.setState("dashAtk");
       this.dashAtk = {
@@ -4520,13 +4548,12 @@
     }
 
     startSpecial(opp, isSuper = false) {
-      // Súper de la Ficha Excel cuesta 1 barra (100 poder)
-      const cost = 100;
-      if (this.power < cost) {
-        this.shootProjectile();
-        return;
+      // Súper único de la Ficha cuesta estrictamente 2 barras (200 poder)
+      if (this.power < COST_SUPER) {
+        this.notifyNoMeter(2);
+        return false;
       }
-      this.power -= cost;
+      this.power = Math.max(0, this.power - COST_SUPER);
       this.mv = null;
       const sm = this.def.superMove || { name: "¡SÚPER!", kind: "default" };
       const kind = sm.kind || "default";
@@ -4540,7 +4567,7 @@
         SFX.boom();
         sayLine(this, "super", 1.9, { prio: VOICE_PRIO.CLIMAX });
         popText(this.x, GROUND - this.y - 340, "¡MODO FROZONO!", { size: 38, color: "#3ff0ff", life: 1.2 });
-        return;
+        return true;
       }
       // Súper: Clavada sangrienta (Benja)
       if (kind === "dunk") {
@@ -4558,7 +4585,7 @@
         SFX.boom();
         sayLine(this, "super", 2.0, { prio: VOICE_PRIO.CLIMAX });
         popText(W / 2, 220, "¡¡CLAVADA SANGRIENTA!! 🏀🩸", { size: 42, color: "#ff3b4e", life: 1.2, vy: 0 });
-        return;
+        return true;
       }
       // Súper: Paranoia / Condón (Yoyi)
       if (kind === "condom") {
@@ -4589,7 +4616,7 @@
         SFX.max();
         sayLine(this, "super", 1.9, { prio: VOICE_PRIO.CLIMAX });
         popText(this.x, GROUND - this.y - 340, "¡MODO PARANOIA!", { size: 36, color: "#ff9ae0", life: 1.2 });
-        return;
+        return true;
       }
       // Súper: Bomba de Humo + Teletransporte (Pux)
       if (kind === "smoketp") {
@@ -4603,7 +4630,7 @@
         }
         sayLine(this, "super", 1.8, { prio: VOICE_PRIO.CLIMAX });
         popText(this.x, GROUND - this.y - 340, "¡BOMBA DE HUMO · TP!", { size: 34, color: "#7fe8ff", life: 1.1 });
-        return;
+        return true;
       }
 
       // Súper cinemático con mecánicas propias para el resto (dandruff, dollars, brush, cumbia, scissors, ring, baguette)
@@ -4617,12 +4644,16 @@
         color: this.def.nameCol || "#ffd23b",
         life: 1.1,
       });
+      return true;
     }
 
     startUltra(opp, opts = {}) {
-      // Ultra Combo de la Ficha Excel cuesta 2 barras (200 poder)
-      if (!opts.rush && this.power < 200) return false;
-      if (!opts.rush) this.power = Math.max(0, this.power - 200);
+      // Ultra Combo cuesta estrictamente 3 barras (300 poder)
+      if (!opts.rush && this.power < COST_ULTRA) {
+        this.notifyNoMeter(3);
+        return false;
+      }
+      if (!opts.rush) this.power = Math.max(0, this.power - COST_ULTRA);
       this.mv = null;
       const um = this.def.ultraMove || { name: this.def.ultraName || "ULTRA COMBO", kind: "rush" };
       const kind = um.kind || "rush";
@@ -4679,12 +4710,19 @@
     }
 
     shootProjectile() {
-      if (this.shotCd > 0) return;
-      this.shotCd = 0.72;
+      // Poder Especial (Proyectil) cuesta estrictamente 1 barra (100 poder)
+      if (this.shotCd > 0) return false;
+      if (this.power < COST_SPECIAL) {
+        this.notifyNoMeter(1);
+        return false;
+      }
+      this.power = Math.max(0, this.power - COST_SPECIAL);
+      this.shotCd = 0.65;
       this.setState("attack");
       this.mv = { f: "special", st: 0.08, ac: 0.12, rc: 0.22, dmg: 0, reach: 10, proj: true };
       this.hitDone = true;
       SFX.whooshH();
+      SFX.super();
       const isFrozono = this.def.key === "luisluis" && this.frozonoT > 0;
       const pType = isFrozono ? "ice" : this.def.special?.proj || "bottle";
       const isArc = pType === "morro" || pType === "rock" || pType === "kittens";
@@ -4694,11 +4732,13 @@
         owner: this,
         x: this.x + this.facing * (smash ? 70 : 95),
         y: GROUND - this.y - (smash ? 136 : 185),
-        vx: this.facing * (isFrozono ? 880 : pType === "uber" || pType === "birds" ? 840 : 760),
+        vx: this.facing * (isFrozono ? 920 : pType === "uber" || pType === "birds" ? 860 : 790),
         vy: isArc ? -190 : 0,
         g: isArc ? 440 : 0,
         rot: 0,
-        dmg: isFrozono ? 9 : pType === "morro" ? 9 : 7,
+        dmg: isFrozono || pType === "morro" ? 16 : 13,
+        big: true,
+        noAttackerPower: true,
         life: 1.85,
       });
       const shout = isFrozono ? "¡RAYO FROZONO!" : `¡${(this.def.special?.name || "PODER").toUpperCase()}!`;
@@ -4708,6 +4748,7 @@
         life: 0.85,
       });
       sayLine(this, "power", 1.5, { prio: VOICE_PRIO.ACTION, cd: 2.4 });
+      return true;
     }
 
     takeHit(dmg, from, kb = 160, o = {}) {
@@ -4749,7 +4790,7 @@
         this.stun = 0.22;
         this.vx = (from ? from.facing : -this.facing) * (kb * 0.45);
         this.power = Math.min(MAX_POWER, this.power + 6);
-        if (from) from.power = Math.min(MAX_POWER, from.power + 5);
+        if (from && !o.noAttackerPower) from.power = Math.min(MAX_POWER, from.power + 5);
         SFX.block();
         spark(this.x + this.facing * 40, GROUND - this.y - 170, 85, "block");
         return false;
@@ -4791,8 +4832,10 @@
       this.combo = game.time - this.lastHit < 1.05 ? this.combo + 1 : 1;
       this.lastHit = game.time;
       if (from) {
-        const pGainAtt = (o.noScale ? 4 : 14) * (useDiffScale && from.cpu ? diffCfg.powerMult : 1.0);
-        from.power = Math.min(MAX_POWER, from.power + pGainAtt);
+        if (!o.noAttackerPower) {
+          const pGainAtt = (o.noScale ? 4 : 14) * (useDiffScale && from.cpu ? diffCfg.powerMult : 1.0);
+          from.power = Math.min(MAX_POWER, from.power + pGainAtt);
+        }
         from.chainOK = true;
         duoGain(from, 8);
         if (this.combo >= 2) game.comboFx = { who: from, n: this.combo, t: 0 };
@@ -4950,6 +4993,8 @@
         }
       }
       this.shotCd = Math.max(0, (this.shotCd || 0) - dt);
+      this.tauntCd = Math.max(0, (this.tauntCd || 0) - dt);
+      this.noMeterCd = Math.max(0, (this.noMeterCd || 0) - dt);
       this.inv = Math.max(0, (this.inv || 0) - dt);
       this.dropThrough = Math.max(0, (this.dropThrough || 0) - dt);
       this.stunM = Math.max(0, (this.stunM || 0) - dt * 8);
@@ -5005,9 +5050,9 @@
         }
       }
 
-      // Combo Breaker (R mientras recibes combo de 2+ golpes, cuesta 1 barra)
-      if ((this.state === "hurt" || this.state === "launch") && this.combo >= 2 && this.ctl.special && this.power >= 100) {
-        this.power -= 100;
+      // Combo Breaker (R / RT mientras recibes combo de 2+ golpes, cuesta 1 barra)
+      if ((this.state === "hurt" || this.state === "launch") && this.combo >= 2 && this.ctl.special && this.power >= COST_SPECIAL) {
+        this.power = Math.max(0, this.power - COST_SPECIAL);
         this.combo = 0;
         this.inv = 0.45;
         this.setState("idle");
@@ -5024,14 +5069,14 @@
         return;
       }
 
-      // Estado ULTRA COMBO (3 barras)
+      // Estado ULTRA COMBO (3 barras) / Súper cinemático (Benja dunk)
       if (game.superDark === this && this.state !== "ultra") {
         game.superDark = null;
       }
-      if (this.state === "ultra" && this.ultra && (this.def.key === "benja" || this.def.key === "pux" || this.def.key === "ignacioflores" || opp)) {
+      if (this.state === "ultra" && this.ultra) {
         const u = this.ultra;
         u.t += dt;
-        if (this.def.key === "pux") {
+        if (u.phase === "uc_couch") {
           // Pux se sienta en el sillón a la izquierda viendo a Universidad Católica mientras las 2 MILFs atacan con besos
           this.x = lerp(this.x, 155, Math.min(1, dt * 10));
           this.y = 0;
@@ -5062,6 +5107,7 @@
                 g: 0,
                 rot: 0,
                 dmg: 4.5,
+                noAttackerPower: true,
                 life: 1.3,
               });
             }
@@ -5080,7 +5126,7 @@
             SFX.max();
             shake(0.55, 18);
             for (const tgt of targets) {
-              tgt.takeHit(14, this, 680, { unblockable: true, noScale: true, launch: 900, big: true, ultraFin: true });
+              tgt.takeHit(14, this, 680, { unblockable: true, noScale: true, noAttackerPower: true, launch: 900, big: true, ultraFin: true });
               burst(tgt.x, GROUND - tgt.y - 160, 22, ["#ff4e9b", "#ff9ae0", "#ffffff", "#ffd23b"], {
                 vx: [-340, 340],
                 vy: [-420, 80],
@@ -5097,7 +5143,7 @@
           }
           return;
         }
-        if (this.def.key === "benja") {
+        if (u.phase === "court" || u.phase === "jump" || u.phase === "drop") {
           if (u.phase === "court") {
             this.vx = 0;
             cam.focus = { x: this.x, y: GROUND - this.y - 160, z: 1.24, t: 0.15 };
@@ -5192,7 +5238,7 @@
               for (const f of game.activeFighters()) {
                 f.bloodT = 9.0;
                 if (f !== this) {
-                  f.takeHit(26, this, 640, { unblockable: true, noScale: true, launch: 880, big: true, ultraFin: true });
+                  f.takeHit(26, this, 640, { unblockable: true, noScale: true, noAttackerPower: true, launch: 880, big: true, ultraFin: true });
                 }
               }
               u.phase = "drop";
@@ -5215,7 +5261,7 @@
           }
           return;
         }
-        if (this.def.key === "ignacioflores") {
+        if (u.phase === "charge" || u.phase === "throw" || u.phase === "impact") {
           if (u.phase === "charge") {
             this.vx = 0;
             this.vy = 0;
@@ -5298,7 +5344,7 @@
               popText(clamp(u.targetX, 240, W - 240), 220, "¡¡BATINEITOR!! 🥤⚡", { size: 52, color: "#ffd23b", life: 1.35, vy: -18 });
               for (const tgt of targets) {
                 if (!isSmashMode() || Math.abs(tgt.x - u.targetX) < 360) {
-                  tgt.takeHit(28, this, 720, { unblockable: true, noScale: true, launch: 980, big: true, ultraFin: true });
+                  tgt.takeHit(28, this, 720, { unblockable: true, noScale: true, noAttackerPower: true, launch: 980, big: true, ultraFin: true });
                 }
               }
             }
@@ -5309,6 +5355,12 @@
               this.setState("idle");
             }
           }
+          return;
+        }
+        if (!opp) {
+          game.superDark = null;
+          this.ultra = null;
+          this.setState("idle");
           return;
         }
         this.facing = opp.x >= this.x ? 1 : -1;
@@ -5333,7 +5385,7 @@
           if (u.t >= u.nextHit && u.hits < 12) {
             u.nextHit = u.t + 0.1;
             u.hits++;
-            opp.takeHit(2.5, this, 10, { unblockable: true, noScale: true, big: u.hits % 3 === 0, hold: true });
+            opp.takeHit(2.5, this, 10, { unblockable: true, noScale: true, noAttackerPower: true, big: u.hits % 3 === 0, hold: true });
             if (this.def.isCyclist && u.hits % 4 === 0) SFX.bikeBell();
             if (this.def.key === "paputo") {
               burst(this.x + this.facing * 95, GROUND - this.y - 190, 12, ["#39ff6a", "#7dff4d", "#1d9a69", "#c8ffb8"], {
@@ -5351,7 +5403,7 @@
           if (u.hits >= 12 && u.t > 1.35) {
             u.phase = "finish";
             opp.ultraHeld = false;
-            opp.takeHit(14, this, 780, { unblockable: true, noScale: true, launch: 1050, big: true, ultraFin: true });
+            opp.takeHit(14, this, 780, { unblockable: true, noScale: true, noAttackerPower: true, launch: 1050, big: true, ultraFin: true });
             SFX.boom();
             SFX.max();
             shake(0.55, 20);
@@ -5468,6 +5520,7 @@
           else if (s.kind === "ring") burst(this.x + this.facing * 120, GROUND - 160, 3, ["#ffd23b", "#7fe8ff", "#ffffff"], { vx: [-180, 180], vy: [-200, 60], size: [6, 12], life: 0.5 });
         }
         const maxHits = s.kind === "brush" ? 3 : s.kind === "ring" ? 2 : 5;
+        const perHitDmg = s.kind === "brush" ? 7 : s.kind === "ring" ? 8 : 4.6;
         this.vx = s.kind === "cumbia" || s.kind === "dandruff" || s.kind === "dollars" ? 0 : this.facing * 560;
         if (s.t >= s.nextHit && s.hits < maxHits) {
           s.nextHit = s.t + 0.14;
@@ -5477,8 +5530,10 @@
           for (const tgt of targets) {
             if (Math.abs(tgt.x - this.x) < reachX && Math.abs(tgt.y - this.y) < 220) {
               const last = s.hits === maxHits;
-              tgt.takeHit(4.2, this, last ? 460 : 110, {
+              tgt.takeHit(perHitDmg, this, last ? 460 : 110, {
                 unblockable: true,
+                noScale: true,
+                noAttackerPower: true,
                 launch: last && s.kind !== "ring" ? 680 : 0,
                 big: last,
               });
@@ -5594,8 +5649,14 @@
         }
         // Cancelación en cadena (Chain Combo estilo KOF / ConchetuFight)
         if (this.chainOK) {
-          if (this.ctl.ultraKey && this.power >= 200) return this.startUltra(opp);
-          if (this.ctl.special && this.power >= 100) return this.startSpecial(opp, false);
+          if (this.ctl.ultraKey && this.power >= COST_ULTRA && opp) return this.startUltra(opp);
+          if (this.ctl.powerKey && this.power >= COST_SPECIAL) return this.shootProjectile();
+          if (this.ctl.special) {
+            const holdingBack = this.facing > 0 ? this.ctl.left : this.ctl.right;
+            if (this.power >= COST_ULTRA && !holdingBack && opp) return this.startUltra(opp);
+            if (this.power >= COST_SUPER && opp) return this.startSpecial(opp, false);
+            if (this.power >= COST_SPECIAL) return this.shootProjectile();
+          }
           if (this.ctl.punch && m.next) return this.startMove(m.next);
           if (this.ctl.hpunch && m.nextH) return this.startMove(m.nextH);
           if (this.ctl.kick && m.nextK) return this.startMove(m.nextK);
@@ -5617,35 +5678,36 @@
         callAssist(this, opp);
       }
 
-      // Poder rápido directo (Tecla O)
+      // Poder Especial directo (Tecla O / X en 2P-P1 / I en 2P-P2 — cuesta estrictamente 1 barra)
       if (this.ctl.powerKey) {
-        this.shootProjectile();
-        return;
+        if (this.shootProjectile()) return;
       }
 
-      // Botón directo de Ultra (M / H, 2 barras) o Botón Súper/Ultra (R / L / Espacio / RT)
-      if (this.ctl.ultraKey && this.power >= 200 && opp) {
-        this.startUltra(opp);
-        return;
+      // Botón directo de Ultra (M / H / 6 — cuesta estrictamente 3 barras)
+      if (this.ctl.ultraKey) {
+        if (opp && this.startUltra(opp)) return;
+        else if (!opp && this.power < COST_ULTRA) this.notifyNoMeter(3);
       }
+
+      // Botón unificado de Poderes (R / L / Espacio / RT): escala según barras (1B Especial, 2B Súper, 3B Ultra)
       if (this.ctl.special) {
         const holdingBack = this.facing > 0 ? this.ctl.left : this.ctl.right;
-        if (this.power >= 200 && holdingBack && opp) {
-          this.startUltra(opp);
-          return;
+        if (this.power >= COST_ULTRA && !holdingBack && opp) {
+          if (this.startUltra(opp)) return;
         }
-        if (this.power >= 100) {
-          this.startSpecial(opp, false);
-          return;
+        if (this.power >= COST_SUPER && opp) {
+          if (this.startSpecial(opp, false)) return;
         }
-        this.shootProjectile();
-        return;
+        if (this.power >= COST_SPECIAL) {
+          if (this.shootProjectile()) return;
+        } else {
+          this.notifyNoMeter(1);
+        }
       }
 
-      // Comandos direccionales (↓↘→ + Puño = Poder; ↓↙← + Patada = Dash Especial; →↓↘ + Puño = Gancho)
+      // Comandos direccionales (↓↘→ + Puño = Especial 1B; ↓↙← + Patada = Dash Especial; →↓↘ + Puño = Gancho)
       if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["D", "DF", "F"], game.time)) {
-        this.shootProjectile();
-        return;
+        if (this.power >= COST_SPECIAL && this.shootProjectile()) return;
       }
       if ((this.ctl.kick || this.ctl.hkick) && !this.airborne && this.hasMotion(["D", "DB", "B"], game.time)) {
         this.startDashSpecial(opp);
@@ -5656,8 +5718,9 @@
         return;
       }
 
-      // Burla / Provocación (T / LB)
-      if (this.ctl.taunt && !this.airborne) {
+      // Burla / Provocación (T / LB — cooldown 2.5s para evitar farmeo infinito de barra)
+      if (this.ctl.taunt && !this.airborne && (this.tauntCd || 0) <= 0) {
+        this.tauntCd = TAUNT_CD;
         this.setState("taunt");
         if (this.def.voiceLines?.taunt) {
           sayLine(this, "taunt", 1.6, { prio: VOICE_PRIO.AMBIENT, cd: 2.2 });
@@ -5930,7 +5993,7 @@
         if (!f || f === p.owner || f.state === "ko" || f.gone) continue;
         const fy = GROUND - f.y - (smash ? 122 : 165);
         if (Math.abs(p.x - f.x) < (smash ? 55 : 75) && Math.abs(p.y - fy) < (smash ? 90 : 120)) {
-          f.takeHit(p.dmg || 7, p.owner, 220, { h: "mid" });
+          f.takeHit(p.dmg || 13, p.owner, 240, { h: "mid", big: !!p.big, noAttackerPower: !!p.noAttackerPower });
           p.life = 0;
           break;
         }
@@ -6449,6 +6512,7 @@
               const ok = opp.takeHit(dmg, a.owner, 520, {
                 launch: a.isCombi ? 820 : a.isMilfs || a.isKangaroo ? 740 : 680,
                 big: true,
+                noAttackerPower: true,
               });
               if (ok) {
                 const hitTxt = a.isCombi
@@ -6716,11 +6780,12 @@
     const dir = owner.facing >= 0 ? 1 : -1;
     game.puxCars.push({
       owner,
+      isSuper: !!isSuper,
       x: dir > 0 ? -240 : W + 240,
       vx: dir * (isSuper ? 1260 : 1040),
       dir,
-      dmg: isSuper ? 19 : 12,
-      launch: isSuper ? 1050 : 880,
+      dmg: isSuper ? 19 : 11,
+      launch: isSuper ? 1050 : 720,
       hit: new Set(),
       t: 0,
     });
@@ -6734,9 +6799,9 @@
   function triggerPuxSmokeBomb(owner, dur = 8.5) {
     game.smokeFogT = Math.max(game.smokeFogT || 0, dur);
     owner.setState("special");
-    owner.special = { isSuper: false, puxSmoke: true, t: 0, hits: 0, nextHit: 0.1 };
-    owner.inv = 0.75;
-    game.superFx = { who: owner, isSuper: false, ultra: false, t: 0, life: 0.7 };
+    owner.special = { isSuper: true, puxSmoke: true, t: 0, hits: 0, nextHit: 0.1 };
+    owner.inv = 0.65;
+    game.superFx = { who: owner, isSuper: true, ultra: false, t: 0, life: 0.7 };
     SFX.boom();
     burst(owner.x, GROUND - owner.y - 140, 34, ["#e2e8f0", "#cbd5e1", "#94a3b8", "#ffffff"], {
       vx: [-420, 420],
@@ -6767,7 +6832,7 @@
         if (f === c.owner || c.hit.has(f)) continue;
         if (Math.abs(f.x - c.x) < 165 && f.y < 230) {
           c.hit.add(f);
-          const ok = f.takeHit(c.dmg, c.owner, c.dir * 260, { unblockable: true, launch: c.launch, big: true });
+          const ok = f.takeHit(c.dmg, c.owner, c.dir * 260, { unblockable: !!c.isSuper, launch: c.launch, big: true, noAttackerPower: true });
           if (ok) {
             SFX.boom();
             shake(0.35, 14);
@@ -6810,7 +6875,7 @@
   }
 
   function drawPuxUltraWorld(fighters) {
-    const pux = fighters.find((f) => f.def.key === "pux" && f.state === "ultra" && f.ultra);
+    const pux = fighters.find((f) => f.state === "ultra" && f.ultra && f.ultra.phase === "uc_couch");
     if (!pux) return;
     const u = pux.ultra;
 
@@ -6965,7 +7030,9 @@
   }
 
   function drawIgnacioUltraWorld(fighters) {
-    const ign = fighters.find((f) => f.def.key === "ignacioflores" && f.state === "ultra" && f.ultra);
+    const ign = fighters.find(
+      (f) => f.state === "ultra" && f.ultra && (f.ultra.phase === "charge" || f.ultra.phase === "throw" || f.ultra.phase === "impact")
+    );
     if (!ign) return;
     const u = ign.ultra;
     const modeScale = isSmashMode() ? SMASH_FIGHTER_SCALE : 1;
@@ -7042,8 +7109,8 @@
   }
 
   function drawIgnacioUltraHud(fighters) {
-    const ign = fighters.find((f) => f.def.key === "ignacioflores" && f.state === "ultra" && f.ultra);
-    if (!ign || ign.ultra.phase === "impact") return;
+    const ign = fighters.find((f) => f.state === "ultra" && f.ultra && (f.ultra.phase === "charge" || f.ultra.phase === "throw"));
+    if (!ign) return;
     const u = ign.ultra;
     let txt = "";
     let col = "#ffd23b";
@@ -7152,7 +7219,7 @@
         const opps = targets.filter((f) => f && f !== owner && f.state !== "ko" && !f.eliminated);
         if (opps.length) {
           const tgt = pick(opps);
-          const ok = tgt.takeHit(3.5, owner, 120, { unblockable: true, noScale: true });
+          const ok = tgt.takeHit(3.5, owner, 120, { unblockable: true, noScale: true, noAttackerPower: true });
           if (ok) {
             burst(tgt.x, GROUND - tgt.y - 170, 8, ["#ff9ae0", "#ffffff", "#ffe57f"], {
               vx: [-180, 180],
@@ -7751,9 +7818,16 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(sx, py, segW, ph);
       }
-      const lbl = tiers >= 3 ? "¡¡ULTRA [RT] / L!!" : tiers === 2 ? "¡SÚPER ←+[RT]!" : tiers === 1 ? "ESPECIAL [RT]" : "PODER";
+      const lbl =
+        tiers >= 3
+          ? "3B: ¡¡ULTRA!! [M/H/RT]"
+          : tiers === 2
+            ? "2B: ¡SÚPER! [R / RT]"
+            : tiers === 1
+              ? "1B: ESPECIAL [R / O / RT]"
+              : "CARGA 1 BARRA";
       const col = tiers >= 3 ? (Math.sin(game.time * 18) > 0 ? "#ffffff" : "#3ff0ff") : tiers === 2 ? "#ffd23b" : tiers === 1 ? "#7fe8ff" : "#8d88a8";
-      glyphText(lbl, x + pw / 2, py + ph / 2 + 1, 10, col, "center");
+      glyphText(lbl, x + pw / 2, py + ph / 2 + 1, 9, col, "center");
     };
     pBar(p1x, p1.power, false);
     pBar(p2x + bw - pw, p2.power, true);
@@ -7855,13 +7929,18 @@
     if (Math.random() > comboRate) return null;
 
     const m = f.mv;
-    // Cancelar a Ultra (200+) o Súper (100+) en remate de combo
-    if (f.power >= 200 && Math.random() < 0.45 * comboRate) {
+    const isEndOfChain = !m.next && !m.nextH && !m.nextK && !m.nextHK;
+    // Cancelar a Ultra (3 barras = 300), Súper (2 barras = 200) o Especial (1 barra = 100)
+    if (f.power >= COST_ULTRA && Math.random() < 0.55 * comboRate) {
       c.ultraKey = true;
       return c;
     }
-    if (f.power >= 100 && ((!m.next && !m.nextH && !m.nextK && !m.nextHK) || Math.random() < 0.35 * comboRate * aggMult)) {
+    if (f.power >= COST_SUPER && (isEndOfChain || Math.random() < 0.35 * comboRate * aggMult)) {
       c.special = true;
+      return c;
+    }
+    if (f.power >= COST_SPECIAL && isEndOfChain && f.shotCd <= 0 && Math.random() < 0.25 * comboRate) {
+      c.powerKey = true;
       return c;
     }
     // Seguir ruta real de cadena (BASE_MOVES)
@@ -7914,6 +7993,15 @@
     if (f.ai.parryCd > 0) f.ai.parryCd -= dt;
     if (f.ai.backT > 0) f.ai.backT -= dt;
 
+    // 0. Combo Breaker táctico si está recibiendo un combo de 3+ golpes y tiene >= 1 barra (100)
+    if ((f.state === "hurt" || f.state === "launch") && f.combo >= 3 && f.power >= COST_SPECIAL) {
+      if (diffIdx >= 2 && Math.random() < dt * (diffIdx === 3 ? 2.4 : 1.1)) {
+        c.special = true;
+        return c;
+      }
+      return c;
+    }
+
     // 1. Continuación de Chain Combos cuando un golpe conecta
     if (f.state === "attack") {
       const chainCtl = aiChainFollowUp(f, comboRate, aggMult);
@@ -7944,8 +8032,8 @@
         if (f.dashMoveCd <= 0 && adx < 340 && Math.random() < dashRate) c.dash = true;
         return c;
       }
-      if (f.power >= 200 && Math.random() < 0.75 * aggMult) c.ultraKey = true;
-      else if (f.power >= 100 && Math.random() < 0.6 * aggMult) c.special = true;
+      if (f.power >= COST_ULTRA && Math.random() < 0.8 * aggMult) c.ultraKey = true;
+      else if (f.power >= COST_SUPER && Math.random() < 0.65 * aggMult) c.special = true;
       else c.hpunch = true;
       return c;
     }
@@ -8029,8 +8117,8 @@
     if ((oppInRecovery || opp.state === "taunt") && adx < 215 && f.ai.next <= reactMax * 0.5) {
       if (Math.random() < punishRate) {
         f.ai.next = rand(reactMin, reactMax);
-        if (f.power >= 200 && Math.random() < 0.65) c.ultraKey = true;
-        else if (f.power >= 100 && Math.random() < 0.55) c.special = true;
+        if (f.power >= COST_ULTRA && Math.random() < 0.72) c.ultraKey = true;
+        else if (f.power >= COST_SUPER && Math.random() < 0.58) c.special = true;
         else if (adx < 155) c.punch = true; // Inicia combo rápido
         else if (f.dashMoveCd <= 0 && Math.random() < dashRate) c.dash = true;
         else c.hpunch = true;
@@ -8050,8 +8138,8 @@
       if (dir > 0) c.right = true;
       else c.left = true;
 
-      // Dash Especial sorpresivo a media distancia
-      if (adx < 390 && f.dashMoveCd <= 0 && Math.random() < dt * 1.4 * dashRate) {
+      // Dash Especial sorpresivo a media distancia (cooldown 3.5s)
+      if (adx < 390 && f.dashMoveCd <= 0 && Math.random() < dt * 1.15 * dashRate) {
         c.dash = true;
         return c;
       }
@@ -8060,8 +8148,8 @@
         c.up = true;
         return c;
       }
-      // Proyectil a distancia (usa powerKey para no depender de tener < 100 poder)
-      if (adx > 310 && f.shotCd <= 0 && Math.random() < dt * 1.6 * aggMult) {
+      // Proyectil Especial a distancia — requiere estrictamente 1 barra (COST_SPECIAL = 100)
+      if (adx > 310 && f.power >= COST_SPECIAL && f.shotCd <= 0 && Math.random() < dt * 1.35 * aggMult) {
         c.powerKey = true;
         return c;
       }
@@ -8088,13 +8176,13 @@
           return c;
         }
 
-        // Ultra (2 barras = 200 poder)
-        if (f.power >= 200 && Math.random() < 0.42 * aggMult) {
+        // Ultra (estrictamente 3 barras = 300 poder)
+        if (f.power >= COST_ULTRA && Math.random() < 0.48 * aggMult) {
           c.ultraKey = true;
           return c;
         }
-        // Súper (1 barra = 100 poder)
-        if (f.power >= 100 && Math.random() < 0.38 * aggMult) {
+        // Súper (estrictamente 2 barras = 200 poder)
+        if (f.power >= COST_SUPER && Math.random() < 0.36 * aggMult) {
           c.special = true;
           return c;
         }
@@ -8325,18 +8413,18 @@
     if (adx > 165) {
       if (dir > 0) c.right = true;
       else c.left = true;
-      if (adx < 370 && f.dashMoveCd <= 0 && Math.abs(dy) < 80 && Math.random() < dt * 1.2 * d.dash) {
+      if (adx < 370 && f.dashMoveCd <= 0 && Math.abs(dy) < 80 && Math.random() < dt * 1.05 * d.dash) {
         c.dash = true;
         return c;
       }
-      if (adx > 310 && f.shotCd <= 0 && Math.random() < dt * 1.2 * d.agg) c.powerKey = true;
+      if (adx > 310 && f.power >= COST_SPECIAL && f.shotCd <= 0 && Math.random() < dt * 1.15 * d.agg) c.powerKey = true;
       if (canAssist(f) && Math.random() < dt * 0.7 * d.agg) c.assist = true;
     } else {
       f.ai.next -= dt;
       if (f.ai.next <= 0) {
         f.ai.next = rand(d.react[0], d.react[1]);
-        if (f.power >= 200 && Math.random() < 0.4 * d.agg) c.ultraKey = true;
-        else if (f.power >= 100 && Math.random() < 0.35 * d.agg) c.special = true;
+        if (f.power >= COST_ULTRA && Math.random() < 0.46 * d.agg) c.ultraKey = true;
+        else if (f.power >= COST_SUPER && Math.random() < 0.34 * d.agg) c.special = true;
         else if ((nearest.smashPct || 0) >= 85 && Math.random() < 0.55 * d.agg) {
           // Buscar KO fuerte (strong / hkick / uppercut) cuando el rival tiene % alto
           const r = Math.random();
@@ -10745,7 +10833,12 @@
       ctx.fillStyle = "rgba(8, 4, 22, 0.82)";
       ctx.fillRect(0, 0, W, H);
       richText("JUEGO EN PAUSA", W / 2, 220, 62, { color: "#ffd23b" });
-      richText("PULSA [ESC / START] CONTINUAR · [M] PODERES · [BACKSPACE / B] MENÚ", W / 2, 320, 26, { color: "#ffffff" });
+      richText("PULSA [ESC / START] CONTINUAR · [M / F1] PODERES · [BACKSPACE / B] MENÚ", W / 2, 320, 24, { color: "#ffffff" });
+      if (jp("KeyM")) {
+        game.movesReturn = "fight";
+        setScene("moves");
+        return;
+      }
       if (jp("Backspace")) {
         game.paused = false;
         setScene("menu");
