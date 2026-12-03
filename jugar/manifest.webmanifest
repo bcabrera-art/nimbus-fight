@@ -1,0 +1,19 @@
+{
+  "name": "NIMBUS FIGHT",
+  "short_name": "NIMBUS FIGHT",
+  "description": "Arcade 8-Bit de peleas de los cabros · Luis Luis #49",
+  "start_url": "./index.html?touch=1",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c0716",
+  "theme_color": "#0c0716",
+  "icons": [
+    {
+      "src": "assets/fighters/luisluis/luisluis-portrait.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

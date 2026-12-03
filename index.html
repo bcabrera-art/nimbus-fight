@@ -777,6 +777,10 @@
     .hero-inner, .factory-grid { grid-template-columns: 1fr; }
     .stats-row { grid-template-columns: 1fr 1fr; }
     .quiz-opts, .form-row { grid-template-columns: 1fr; }
+    .nav { padding: 0.55rem 0.75rem; flex-wrap: wrap; }
+    .nav-links { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 0.2rem; }
+    .nav-links a { white-space: nowrap; font-size: 0.85rem; padding: 0.32rem 0.6rem; }
+    .arena-frame-wrap { border-width: 3px; }
   }
 </style>
 </head>
@@ -814,6 +818,7 @@
       </p>
       <div class="hero-ctas">
         <a href="jugar/index.html" class="btn btn-primary">🕹️ ABRIR /JUGAR/ EN PANTALLA COMPLETA</a>
+        <a href="jugar/index.html?touch=1" class="btn" style="background:#3ff0ff;color:#17143a;border:3px solid #17143a;font-weight:bold;">📱 JUGAR EN CELULAR (MANDO TÁCTIL)</a>
         <a href="editor_escenarios.html" class="btn" style="background:#ffd23b;color:#17143a;border:3px solid #17143a;font-weight:bold;">🏛️ ESTUDIO DE ESCENARIOS</a>
         <a href="#fabrica" class="btn btn-danger">🤖 AUTOMATIZAR PERSONAJE</a>
       </div>
@@ -923,6 +928,7 @@
       </div>
       <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
         <button class="btn btn-primary" style="font-size:0.95rem;padding:0.55rem 1rem;" onclick="document.getElementById('arcadeIframe').contentWindow.focus()">🎯 ENFOCAR CONTROLES</button>
+        <a href="jugar/index.html?touch=1" class="btn" style="font-size:0.95rem;padding:0.55rem 1rem;background:#3ff0ff;color:#17143a;border:3px solid #17143a;">📱 JUGAR EN CELULAR (MANDO TÁCTIL)</a>
         <a href="jugar/index.html" class="btn btn-danger" style="font-size:0.95rem;padding:0.55rem 1rem;">⛶ ABRIR EN PANTALLA COMPLETA</a>
       </div>
     </div>
