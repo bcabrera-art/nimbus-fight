@@ -1304,7 +1304,7 @@
 
   // Sistema de Voces IA Multi-Jugador (N voces diferenciadas) + Director de Prioridades e Interrupciones
   const VOICE_PRIO = { AMBIENT: 1, ACTION: 2, IMPACT: 3, CLIMAX: 4, CRITICAL: 5 };
-  const voicePools = { male: [], female: [], fr: [], allEs: [], loaded: false };
+  const voicePools = { male: [], maleStrict: false, female: [], frMale: [], allEs: [], loaded: false };
 
   function refreshVoicePools() {
     if (!("speechSynthesis" in window) || !window.speechSynthesis.getVoices) return;
@@ -1312,20 +1312,26 @@
     if (!voices.length) return;
     const esVoices = voices.filter((v) => /^es/i.test(v.lang || ""));
     const frVoices = voices.filter((v) => /^fr/i.test(v.lang || ""));
-    const femRe = /sabina|helena|laura|paulina|monica|mónica|paloma|camila|sofia|sofía|valentina|maria|maría|elena|lucia|lucía|conchita|penelope|penélope|mia|dalia|salome|salomé|catalina|ximena|andrea|female|mujer/i;
-    const maleRe = /pablo|raul|raúl|jorge|diego|carlos|enrique|miguel|alvaro|álvaro|tomas|tomás|alonso|lorenzo|emilio|sebastian|sebastián|ernesto|gerardo|gonzalo|male|hombre/i;
+    const femRe = /sabina|helena|laura|paulina|monica|mónica|paloma|camila|sofia|sofía|valentina|maria|maría|elena|lucia|lucía|conchita|penelope|penélope|mia|dalia|salome|salomé|catalina|ximena|andrea|abril|elvira|estrella|irene|lia|triana|vera|beatriz|tania|paola|ramona|ylenia|carmen|esperanza|google español|female|mujer/i;
+    const maleRe = /pablo|raul|raúl|jorge|diego|carlos|enrique|miguel|alvaro|álvaro|tomas|tomás|alonso|lorenzo|emilio|sebastian|sebastián|ernesto|gerardo|gonzalo|dario|darío|ramon|ramón|rodrigo|mateo|lucas|javier|sergio|antonio|juan|pedro|luis|andres|andrés|fernando|ricardo|rafael|santiago|nicolas|nicolás|alejandro|marcelo|arturo|arnau|nil|saul|saúl|male|hombre/i;
+    const frMaleRe = /paul|henri|alain|claude|remy|rémy|antoine|thomas|nicolas|yves|guillaume|male|homme/i;
 
     const scoreEs = (v) => (/es-cl/i.test(v.lang) ? 0 : /es-ar|es-mx|es-419/i.test(v.lang) ? 1 : /es-us/i.test(v.lang) ? 2 : 3);
     esVoices.sort((a, b) => scoreEs(a) - scoreEs(b));
 
     const fem = esVoices.filter((v) => femRe.test(v.name || ""));
-    const maleExplicit = esVoices.filter((v) => maleRe.test(v.name || ""));
-    const maleOther = esVoices.filter((v) => !femRe.test(v.name || "") && !maleRe.test(v.name || ""));
+    const maleExplicit = esVoices.filter((v) => maleRe.test(v.name || "") && !femRe.test(v.name || ""));
     voicePools.allEs = esVoices;
     voicePools.female = fem.length ? fem : esVoices.slice();
-    voicePools.male = maleExplicit.length || maleOther.length ? [...maleExplicit, ...maleOther] : esVoices.slice();
-    voicePools.fr = frVoices;
+    // SOLO voces masculinas confirmadas para los varones (nunca mezclar voces femeninas ni Google español femenino)
+    voicePools.maleStrict = maleExplicit.length > 0;
+    voicePools.male = maleExplicit.length ? maleExplicit : esVoices.slice();
+    voicePools.frMale = frVoices.filter((v) => frMaleRe.test(v.name || ""));
     voicePools.loaded = true;
+    // Reasignar si ya hay luchadores cargados en partida
+    if (typeof game !== "undefined" && game.fighters && game.fighters.length) {
+      assignMatchVoices(game.fighters);
+    }
   }
   if ("speechSynthesis" in window) {
     refreshVoicePools();
@@ -1337,15 +1343,15 @@
   function pickSpanishVoice(female = false, slotIdx = 0, langHint = null) {
     if (!("speechSynthesis" in window)) return null;
     if (!voicePools.loaded) refreshVoicePools();
-    if (langHint && /^fr/i.test(langHint) && voicePools.fr.length) {
-      return voicePools.fr[slotIdx % voicePools.fr.length];
+    if (!female && langHint && /^fr/i.test(langHint) && voicePools.frMale.length) {
+      return voicePools.frMale[slotIdx % voicePools.frMale.length];
     }
     const pool = female ? voicePools.female : voicePools.male;
     if (!pool.length) return voicePools.allEs[0] || null;
     return pool[Math.abs(slotIdx) % pool.length];
   }
 
-  // Asigna voces IA diferenciadas a todos los luchadores de la partida (2 varones o N varones en Free For All)
+  // Asigna voces IA diferenciadas: SOLO Javi usa voz femenina; todos los varones usan voces masculinas con variaciones claras
   function assignMatchVoices(fighters) {
     if (!fighters || !fighters.length) return;
     if (!voicePools.loaded) refreshVoicePools();
@@ -1356,28 +1362,36 @@
     const assignGroup = (group, isFem) => {
       const n = group.length;
       const pool = isFem ? voicePools.female : voicePools.male;
-      const spreadRange = isFem ? [1.28, 1.54] : n <= 2 ? [0.80, 1.14] : [0.72, 1.24];
-      const rateSteps = [-0.06, 0.04, -0.02, 0.09, -0.09, 0.06];
-      const blipSteps = isFem ? [310, 360, 280] : [165, 225, 195, 260, 145, 240];
+      // Si el SO no trae ninguna voz masculina instalada, forzamos pitch bien grave (0.54-0.78) para que nunca suene femenino
+      const hasMaleVoices = voicePools.maleStrict;
+      const spreadRange = isFem
+        ? [1.30, 1.54]
+        : hasMaleVoices
+          ? (n <= 2 ? [0.74, 1.02] : [0.64, 1.04])
+          : (n <= 2 ? [0.56, 0.76] : [0.52, 0.78]);
+      const rateSteps = [-0.08, 0.05, -0.03, 0.09, -0.10, 0.06];
+      const blipSteps = isFem ? [320, 360, 290] : [145, 190, 165, 225, 130, 205];
 
       group.forEach((f, idx) => {
         const vp = f.def?.voiceProfile || {};
         const voice = pool.length ? pool[idx % pool.length] : null;
-        // Si hay más luchadores que voces distintas del SO, garantizamos separación clara de pitch + rate
         const slotFrac = n <= 1 ? 0.5 : idx / (n - 1);
         const slotPitch = spreadRange[0] + slotFrac * (spreadRange[1] - spreadRange[0]);
-        let pitch = n <= 1 ? (vp.basePitch || (isFem ? 1.38 : 0.96)) : vp.basePitch ? (vp.basePitch * 0.45 + slotPitch * 0.55) : slotPitch;
+        const minP = spreadRange[0], maxP = spreadRange[1];
+        const clampedBase = vp.basePitch ? clamp(vp.basePitch, minP, maxP) : slotPitch;
+        let pitch = n <= 1 ? clampedBase : (clampedBase * 0.35 + slotPitch * 0.65);
 
-        // Evitar colisión de tono entre varones en la misma pelea (separación mínima 0.14)
-        for (let guard = 0; guard < 8; guard++) {
-          if (!usedPitches.some((p) => Math.abs(p - pitch) < 0.13)) break;
-          pitch = spreadRange[0] + ((pitch - spreadRange[0] + 0.15) % Math.max(0.2, spreadRange[1] - spreadRange[0]));
+        // Separación garantizada entre varones para distinguir siempre quién habla (1v1 o Free For All)
+        const minGap = n <= 2 ? 0.14 : 0.10;
+        for (let guard = 0; guard < 10; guard++) {
+          if (!usedPitches.some((p) => Math.abs(p - pitch) < minGap)) break;
+          pitch = minP + ((pitch - minP + minGap + 0.03) % Math.max(0.15, maxP - minP));
         }
-        pitch = clamp(pitch, isFem ? 1.24 : 0.68, isFem ? 1.60 : 1.32);
+        pitch = clamp(pitch, minP, maxP);
         usedPitches.push(pitch);
 
-        const rate = clamp((vp.baseRate || 1.02) + (n > 1 ? rateSteps[idx % rateSteps.length] : 0), 0.88, 1.14);
-        const blipFreq = vp.blipFreq || blipSteps[idx % blipSteps.length];
+        const rate = clamp((vp.baseRate || 1.0) + (n > 1 ? rateSteps[idx % rateSteps.length] : 0), 0.86, 1.12);
+        const blipFreq = blipSteps[idx % blipSteps.length];
         f.voiceAssign = { voice, pitch, rate, blipFreq, female: isFem, slotIdx: idx };
       });
     };
