@@ -39,10 +39,86 @@
 
   const ROUNDS_TO_WIN = 3;
   const DIFF = [
-    { name: "PICHANGA DE DOMINGO (FÁCIL)", agg: 0.45, block: 0.2, react: [0.45, 0.85], col: "#7dff4d" },
-    { name: "ASADO CON LOS CABROS (NORMAL)", agg: 0.75, block: 0.45, react: [0.22, 0.48], col: "#ffd23b" },
-    { name: "DISCUSIÓN DE CURAOS (DIFÍCIL)", agg: 1.0, block: 0.72, react: [0.1, 0.25], col: "#ff6a2a" },
-    { name: "EL QUE PIERDE PAGA LA CUOTA (PESADILLA)", agg: 1.25, block: 0.88, react: [0.05, 0.14], col: "#ff2a4b" },
+    {
+      name: "PICHANGA DE DOMINGO (FÁCIL)",
+      agg: 0.42,
+      block: 0.14,
+      lowBlock: 0.25,
+      parry: 0.0,
+      combo: 0.12,
+      mixup: 0.1,
+      antiAir: 0.08,
+      punish: 0.1,
+      dash: 0.08,
+      projReact: 0.15,
+      jumpIn: 0.06,
+      footsies: 0.05,
+      dmgMult: 0.8,
+      defMult: 1.08,
+      powerMult: 0.85,
+      react: [0.55, 1.05],
+      col: "#7dff4d",
+    },
+    {
+      name: "ASADO CON LOS CABROS (NORMAL)",
+      agg: 0.85,
+      block: 0.45,
+      lowBlock: 0.6,
+      parry: 0.05,
+      combo: 0.48,
+      mixup: 0.38,
+      antiAir: 0.35,
+      punish: 0.42,
+      dash: 0.32,
+      projReact: 0.48,
+      jumpIn: 0.2,
+      footsies: 0.2,
+      dmgMult: 1.0,
+      defMult: 1.0,
+      powerMult: 1.0,
+      react: [0.22, 0.44],
+      col: "#ffd23b",
+    },
+    {
+      name: "DISCUSIÓN DE CURAOS (DIFÍCIL)",
+      agg: 1.18,
+      block: 0.74,
+      lowBlock: 0.88,
+      parry: 0.16,
+      combo: 0.8,
+      mixup: 0.68,
+      antiAir: 0.72,
+      punish: 0.78,
+      dash: 0.65,
+      projReact: 0.8,
+      jumpIn: 0.34,
+      footsies: 0.35,
+      dmgMult: 1.12,
+      defMult: 0.92,
+      powerMult: 1.18,
+      react: [0.09, 0.2],
+      col: "#ff6a2a",
+    },
+    {
+      name: "EL QUE PIERDE PAGA LA CUOTA (PESADILLA)",
+      agg: 1.48,
+      block: 0.9,
+      lowBlock: 0.98,
+      parry: 0.3,
+      combo: 0.96,
+      mixup: 0.88,
+      antiAir: 0.92,
+      punish: 0.95,
+      dash: 0.88,
+      projReact: 0.95,
+      jumpIn: 0.45,
+      footsies: 0.45,
+      dmgMult: 1.24,
+      defMult: 0.84,
+      powerMult: 1.35,
+      react: [0.03, 0.09],
+      col: "#ff2a4b",
+    },
   ];
   let diffIdx = 1;
 
@@ -2561,132 +2637,96 @@
   }
   buildStageBGs();
 
-  // Escenario Especial de la Ultimate de Benja: Cancha de Básquetbol 8-Bit
+  // Escenario Especial de la Ultimate de Benja: Gimnasio SJE Ensangrentado
   const COURT_BG = makeCanvas(W, H, (g) => {
-    // Techo y vigas de gimnasio oscuro
-    const sky = g.createLinearGradient(0, 0, 0, GROUND);
-    sky.addColorStop(0, "#0b0d1d");
-    sky.addColorStop(0.55, "#191c38");
-    sky.addColorStop(1, "#2a1f36");
-    g.fillStyle = sky;
-    g.fillRect(0, 0, W, GROUND);
+    const paintBloodyOverlay = (ctx2) => {
+      // Atmósfera carmesí y viñeta sangrienta para distinguir incluso si ya se juega en Gimnasio SJE
+      ctx2.save();
+      ctx2.fillStyle = "rgba(130, 0, 16, 0.24)";
+      ctx2.fillRect(0, 0, W, H);
+      const vig = ctx2.createRadialGradient(W / 2, H * 0.48, H * 0.22, W / 2, H * 0.5, W * 0.68);
+      vig.addColorStop(0, "rgba(120, 0, 14, 0)");
+      vig.addColorStop(1, "rgba(75, 0, 10, 0.52)");
+      ctx2.fillStyle = vig;
+      ctx2.fillRect(0, 0, W, H);
 
-    // Reflectores del estadio
-    for (const lx of [220, 640, 1060]) {
-      g.fillStyle = "rgba(255, 224, 130, 0.08)";
-      g.beginPath();
-      g.moveTo(lx - 26, 22);
-      g.lineTo(lx - 180, GROUND);
-      g.lineTo(lx + 180, GROUND);
-      g.lineTo(lx + 26, 22);
-      g.closePath();
-      g.fill();
-      g.fillStyle = "#fff6c2";
-      g.fillRect(lx - 28, 12, 56, 14);
-    }
+      // Generador determinista para manchas y goteras pixeladas consistentes
+      let seed = 491337;
+      const nrand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      const bloodCols = ["#8a0010", "#b80018", "#d41224", "#66000c"];
 
-    // Graderías y público pixelado al fondo
-    for (let row = 0; row < 4; row++) {
-      const gy = 315 + row * 48;
-      g.fillStyle = row % 2 === 0 ? "#24284a" : "#1b1e38";
-      g.fillRect(0, gy, W, 46);
-      for (let sx = 18; sx < W - 18; sx += 34) {
-        g.fillStyle = ["#ffd23b", "#ff5436", "#3ff0ff", "#e8eef5", "#ff9ae0"][(sx + row * 17) % 5];
-        g.fillRect(sx, gy + 12, 16, 18);
-        g.fillStyle = "#f2b890";
-        g.fillRect(sx + 3, gy + 3, 10, 9);
+      // Sangre chorreando desde ambos tableros/aros del Gimnasio SJE (izq y der)
+      for (const hoopX of [78, 1202]) {
+        for (let i = 0; i < 16; i++) {
+          const sx = hoopX + (nrand() - 0.5) * 110;
+          const sy = 245 + nrand() * 125;
+          const r = 6 + nrand() * 16;
+          ctx2.fillStyle = bloodCols[i % bloodCols.length];
+          ctx2.globalAlpha = 0.78;
+          ctx2.beginPath();
+          ctx2.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx2.fill();
+          ctx2.fillRect(sx - r * 0.28, sy, r * 0.56, 32 + nrand() * 110);
+        }
       }
-    }
 
-    // Marcador electrónico gigante en el centro
-    g.fillStyle = "#101220";
-    g.fillRect(W / 2 - 190, 98, 380, 96);
-    g.strokeStyle = "#ff6a2a";
-    g.lineWidth = 5;
-    g.strokeRect(W / 2 - 190, 98, 380, 96);
-    g.fillStyle = "#ffe14a";
-    g.font = "bold 16px 'Press Start 2P', monospace";
-    g.textAlign = "center";
-    g.fillText("CANCHA BENJA · DUNK", W / 2, 136);
-    g.fillStyle = "#ff3b4e";
-    g.font = "bold 20px 'Press Start 2P', monospace";
-    g.fillText("00:00  NO TEETH!", W / 2, 174);
-
-    // Muro de fondo de cancha
-    g.fillStyle = "#8a291f";
-    g.fillRect(0, GROUND - 56, W, 56);
-    g.fillStyle = "#c94a29";
-    g.fillRect(0, GROUND - 56, W, 8);
-
-    // Suelo de parqué de madera en perspectiva
-    g.fillStyle = "#d99748";
-    g.fillRect(0, GROUND, W, H - GROUND);
-    for (let py = GROUND; py < H; py += 16) {
-      g.fillStyle = (py / 16) % 2 === 0 ? "#c88338" : "#df9f52";
-      g.fillRect(0, py, W, 15);
-      for (let px = ((py / 16) % 2) * 32; px < W; px += 64) {
-        g.fillStyle = "#9c5e24";
-        g.fillRect(px, py, 2, 15);
+      // Salpicaduras y chorreos en el muro naranjo y graderías
+      for (let i = 0; i < 42; i++) {
+        const sx = 30 + nrand() * (W - 60);
+        const sy = 150 + nrand() * 340;
+        const r = 4 + nrand() * 18;
+        ctx2.fillStyle = bloodCols[i % bloodCols.length];
+        ctx2.globalAlpha = 0.62 + nrand() * 0.25;
+        ctx2.beginPath();
+        ctx2.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx2.fill();
+        if (nrand() > 0.35) {
+          const dripW = Math.max(3, r * 0.42);
+          ctx2.fillRect(sx - dripW / 2, sy, dripW, 18 + nrand() * 95);
+        }
       }
-    }
-    // Pintura / área y líneas blancas de la cancha
-    g.fillStyle = "#b82820";
-    g.fillRect(0, GROUND + 18, 250, H - GROUND - 26);
-    g.fillRect(W - 250, GROUND + 18, 250, H - GROUND - 26);
-    g.fillStyle = "#ffffff";
-    g.fillRect(0, GROUND - 4, W, 6);
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 4;
-    g.strokeRect(12, GROUND + 16, W - 24, H - GROUND - 24);
-    g.beginPath();
-    g.arc(W / 2, GROUND + 72, 92, 0, Math.PI * 2);
-    g.stroke();
 
-    // Dos tableros con aros de metal naranjo y red blanca (uno izq y uno der)
-    const drawHoop = (hx, dir) => {
-      // Poste de soporte
-      g.fillStyle = "#222638";
-      g.fillRect(hx - 10, GROUND - 270, 20, 270);
-      g.fillStyle = "#3c4364";
-      g.fillRect(hx - 6, GROUND - 266, 12, 260);
-      // Tablero de vidrio templado con borde rojo/blanco
-      const bx = dir > 0 ? hx - 36 : hx - 12;
-      g.fillStyle = "rgba(220, 240, 255, 0.88)";
-      g.fillRect(bx, GROUND - 385, 48, 128);
-      g.strokeStyle = "#17143a";
-      g.lineWidth = 4;
-      g.strokeRect(bx, GROUND - 385, 48, 128);
-      g.strokeStyle = "#e8384f";
-      g.lineWidth = 3;
-      g.strokeRect(bx + 6, GROUND - 355, 36, 68);
-      // Aro metálico donde Benja revienta los dientes
-      const rx1 = dir > 0 ? bx - 72 : bx + 48;
-      const rx2 = dir > 0 ? bx : bx + 120;
-      const ry = GROUND - 282;
-      g.fillStyle = "#ff4e1a";
-      g.fillRect(rx1, ry, 72, 9);
-      g.strokeStyle = "#14101f";
-      g.lineWidth = 3;
-      g.strokeRect(rx1, ry, 72, 9);
-      // Red blanca
-      g.strokeStyle = "#ffffff";
-      g.lineWidth = 2.5;
-      for (let i = 0; i <= 4; i++) {
-        const nx = rx1 + 8 + i * 14;
-        g.beginPath();
-        g.moveTo(nx, ry + 9);
-        g.lineTo(rx1 + 18 + i * 9, ry + 56);
-        g.stroke();
+      // Charcos y rastros de sangre en la cancha verde del Gimnasio SJE
+      for (let i = 0; i < 34; i++) {
+        const px = 60 + nrand() * (W - 120);
+        const py = 515 + nrand() * (H - 530);
+        const rx = 18 + nrand() * 68;
+        const ry = 6 + nrand() * 18;
+        ctx2.fillStyle = bloodCols[i % bloodCols.length];
+        ctx2.globalAlpha = 0.72 + nrand() * 0.22;
+        ctx2.beginPath();
+        ctx2.ellipse(px, py, rx, ry, (nrand() - 0.5) * 0.25, 0, Math.PI * 2);
+        ctx2.fill();
       }
-      for (let r = 1; r <= 2; r++) {
-        g.beginPath();
-        g.moveTo(rx1 + 6 + r * 5, ry + 9 + r * 16);
-        g.lineTo(rx2 - 6 - r * 5, ry + 9 + r * 16);
-        g.stroke();
+
+      // Gotas finas salpicadas por toda la escena
+      for (let i = 0; i < 90; i++) {
+        const dx = nrand() * W;
+        const dy = nrand() * H;
+        const s = 2 + Math.floor(nrand() * 6);
+        ctx2.fillStyle = bloodCols[i % bloodCols.length];
+        ctx2.globalAlpha = 0.55 + nrand() * 0.35;
+        ctx2.fillRect(dx, dy, s, s);
       }
+      ctx2.restore();
     };
-    drawHoop(1095, 1);
-    drawHoop(185, -1);
+
+    // Fallback oscuro mientras carga la imagen del Gimnasio SJE
+    g.fillStyle = "#26080c";
+    g.fillRect(0, 0, W, H);
+    paintBloodyOverlay(g);
+
+    const gymIm = new Image();
+    gymIm.onload = () => {
+      g.clearRect(0, 0, W, H);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(gymIm, 0, 0, W, H);
+      paintBloodyOverlay(g);
+    };
+    gymIm.src = "assets/stages/gimnasio_sje/gimnasio_sje.png";
   });
 
   // Escenario Crítico Final (Modo Historia): París en Llamas + Torre Eiffel + La Combi de Simone
@@ -4301,7 +4341,18 @@
       this.parryWin = 0;
       this.lastAttacker = null;
       this.cmdBuf = [];
-      this.ai = { next: 0.25, blockT: 0, intent: "approach", pressT: 0, backT: 0 };
+      this.ai = {
+        next: 0.25,
+        blockT: 0,
+        blockLow: false,
+        threatSeen: false,
+        parryCd: 0,
+        comboRolledFor: -1,
+        intent: "approach",
+        pressT: 0,
+        backT: 0,
+        jumpAtkDone: false,
+      };
     }
 
     get airborne() {
@@ -4496,9 +4547,10 @@
         this.setState("ultra");
         const goRight = this.x <= W / 2 ? 1 : -1;
         this.facing = goRight;
-        const rimX = goRight > 0 ? 1020 : 260;
+        const rimX = goRight > 0 ? 1140 : 140;
         this.ultra = { t: 0, phase: "court", startX: this.x, startY: this.y, rimX };
         game.courtActive = true;
+        game.courtT = 5.0;
         game.courtFlash = 0.65;
         game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 1.25 };
         game.superDark = this;
@@ -4611,6 +4663,9 @@
       };
       game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.2 };
       game.superDark = this;
+      if (kind === "greensmoke" || this.def.key === "paputo") {
+        game.greenSmokeFogT = Math.max(game.greenSmokeFogT || 0, 7.5);
+      }
       SFX.max();
       SFX.boom();
       sayLine(this, "ultra", 2.2, { prio: VOICE_PRIO.CLIMAX, forceInterrupt: true });
@@ -4700,15 +4755,20 @@
         return false;
       }
 
-      // Escala de daño por Estilo de Pelea, Furia, Modo Frozono (x1.3), Modo ConDon y Jefe Final
+      // Escala de daño por Estilo de Pelea, Furia, Modo Frozono (x1.3), Modo ConDon, Dificultad CPU y Jefe Final
       const styleMult = from && from.dmgMult ? from.dmgMult : 1.0;
       const mult = from && from.rage ? 1.25 : 1.0;
       const frozonoMult = from && from.frozonoT > 0 ? 1.3 : 1.0;
       const condonMult = (from && from.condonT > 0 ? 1.25 : 1.0) * (this.condonT > 0 ? 0.75 : 1.0);
       const isBossAtt = from && from.def.key === BOSS && from.cpu && (game.mode === 0 || game.isBossStage);
       const isBossDef = this.def.key === BOSS && this.cpu && (game.mode === 0 || game.isBossStage);
-      const bossMult = (isBossAtt ? 1.25 : 1.0) * (isBossDef ? 0.68 : 1.0);
-      const realDmg = Math.max(1, Math.round(dmg * styleMult * mult * frozonoMult * condonMult * bossMult));
+      const bossMult = (isBossAtt ? 1.2 : 1.0) * (isBossDef ? 0.72 : 1.0);
+      const diffCfg = DIFF[diffIdx] || DIFF[1];
+      const useDiffScale = game.mode !== 5 && game.mode !== 1;
+      const diffMult = useDiffScale
+        ? (from && from.cpu ? diffCfg.dmgMult : 1.0) * (this.cpu ? diffCfg.defMult : 1.0)
+        : 1.0;
+      const realDmg = Math.max(1, Math.round(dmg * styleMult * mult * frozonoMult * condonMult * bossMult * diffMult));
       if (!game.firstHit && game.phase === "fight") {
         game.firstHit = true;
         if (from) {
@@ -4731,7 +4791,8 @@
       this.combo = game.time - this.lastHit < 1.05 ? this.combo + 1 : 1;
       this.lastHit = game.time;
       if (from) {
-        from.power = Math.min(MAX_POWER, from.power + (o.noScale ? 4 : 14));
+        const pGainAtt = (o.noScale ? 4 : 14) * (useDiffScale && from.cpu ? diffCfg.powerMult : 1.0);
+        from.power = Math.min(MAX_POWER, from.power + pGainAtt);
         from.chainOK = true;
         duoGain(from, 8);
         if (this.combo >= 2) game.comboFx = { who: from, n: this.combo, t: 0 };
@@ -4740,7 +4801,8 @@
           game.practice.dmg = this.combo === 1 ? realDmg : game.practice.dmg + realDmg;
         }
       }
-      this.power = Math.min(MAX_POWER, this.power + 8);
+      const pGainDef = 8 * (useDiffScale && this.cpu ? diffCfg.powerMult : 1.0);
+      this.power = Math.min(MAX_POWER, this.power + pGainDef);
       duoGain(this, 5);
 
       const hx = (this.x + (from ? from.x : this.x)) / 2;
@@ -5294,6 +5356,7 @@
             SFX.max();
             shake(0.55, 20);
             if (u.kind === "greensmoke" || this.def.key === "paputo") {
+              game.greenSmokeFogT = Math.max(game.greenSmokeFogT || 0, 6.5);
               burst(opp.x, GROUND - opp.y - 170, 36, ["#39ff6a", "#7dff4d", "#1d9a69", "#ffffff"], {
                 vx: [-420, 420],
                 vy: [-480, 120],
@@ -7010,28 +7073,53 @@
   }
 
   function drawSmokeFog(dt) {
-    if (!game.smokeFogT || game.smokeFogT <= 0) return;
-    game.smokeFogT = Math.max(0, game.smokeFogT - dt);
-    const fade = Math.min(1, game.smokeFogT / 1.8);
-    ctx.save();
-    // Velo general de bruma dificultando parcialmente la visión en todo el escenario
-    ctx.fillStyle = `rgba(205, 216, 228, ${(0.44 * fade).toFixed(3)})`;
-    ctx.fillRect(0, 0, W, H);
-    // Nubes densas de humo desplazándose por todo el escenario
-    for (let i = 0; i < 18; i++) {
-      const cx = ((i * 173 + game.time * (55 + (i % 4) * 22)) % (W + 320)) - 160;
-      const cy = 90 + ((i * 97) % (H - 140)) + Math.sin(game.time * 1.8 + i) * 18;
-      const rad = 115 + (i % 5) * 34;
-      const grd = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
-      grd.addColorStop(0, `rgba(235, 242, 248, ${(0.52 * fade).toFixed(3)})`);
-      grd.addColorStop(0.6, `rgba(180, 195, 210, ${(0.34 * fade).toFixed(3)})`);
-      grd.addColorStop(1, "rgba(180, 195, 210, 0)");
-      ctx.fillStyle = grd;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-      ctx.fill();
+    // Humo blanco/gris de Pux el Escaparates (Bomba de Humo)
+    if (game.smokeFogT && game.smokeFogT > 0) {
+      game.smokeFogT = Math.max(0, game.smokeFogT - dt);
+      const fade = Math.min(1, game.smokeFogT / 1.8);
+      ctx.save();
+      // Velo general de bruma dificultando parcialmente la visión en todo el escenario
+      ctx.fillStyle = `rgba(205, 216, 228, ${(0.44 * fade).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+      // Nubes densas de humo desplazándose por todo el escenario
+      for (let i = 0; i < 18; i++) {
+        const cx = ((i * 173 + game.time * (55 + (i % 4) * 22)) % (W + 320)) - 160;
+        const cy = 90 + ((i * 97) % (H - 140)) + Math.sin(game.time * 1.8 + i) * 18;
+        const rad = 115 + (i % 5) * 34;
+        const grd = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
+        grd.addColorStop(0, `rgba(235, 242, 248, ${(0.52 * fade).toFixed(3)})`);
+        grd.addColorStop(0.6, `rgba(180, 195, 210, ${(0.34 * fade).toFixed(3)})`);
+        grd.addColorStop(1, "rgba(180, 195, 210, 0)");
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
-    ctx.restore();
+
+    // Humo verde de Paputo (Green Smoke Strike / Se atora)
+    if (game.greenSmokeFogT && game.greenSmokeFogT > 0) {
+      game.greenSmokeFogT = Math.max(0, game.greenSmokeFogT - dt);
+      const fade = Math.min(1, game.greenSmokeFogT / 1.8);
+      ctx.save();
+      ctx.fillStyle = `rgba(42, 185, 82, ${(0.40 * fade).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 18; i++) {
+        const cx = ((i * 191 + 90 + game.time * (58 + (i % 4) * 22)) % (W + 320)) - 160;
+        const cy = 85 + ((i * 103) % (H - 140)) + Math.sin(game.time * 1.9 + i * 1.3) * 18;
+        const rad = 118 + (i % 5) * 34;
+        const grd = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
+        grd.addColorStop(0, `rgba(115, 255, 130, ${(0.54 * fade).toFixed(3)})`);
+        grd.addColorStop(0.6, `rgba(34, 175, 78, ${(0.36 * fade).toFixed(3)})`);
+        grd.addColorStop(1, "rgba(22, 130, 58, 0)");
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   /* ---------------- Lluvia de Preservativos y Espermatozoides: Ultimate "Modo ConDon" de Rodrigo Paranoia ---------------- */
@@ -7727,6 +7815,19 @@
       color: tNum <= 10 ? "#ff3b3b" : "#ffe14a",
     });
 
+    if (p2.cpu && game.mode !== 5) {
+      const dCfg = DIFF[diffIdx] || DIFF[1];
+      const lbl = `CPU · ${DIFF_SHORT_NAMES[diffIdx] || "NORMAL"}`;
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 12, 34, 0.88)";
+      ctx.fillRect(W / 2 - 58, 88, 116, 18);
+      ctx.strokeStyle = dCfg.col;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(W / 2 - 58, 88, 116, 18);
+      pixelText(lbl, W / 2, 98, 8, dCfg.col, "center");
+      ctx.restore();
+    }
+
     // Contador de Combos (bien arriba bajo las barras de poder)
     if (game.comboFx && game.comboFx.t < 1.3) {
       const c = game.comboFx;
@@ -7743,6 +7844,39 @@
   }
 
   /* ---------------- Inteligencia Artificial (CPU) ---------------- */
+  function aiChainFollowUp(f, comboRate, aggMult) {
+    const c = {};
+    if (!f.chainOK || !f.mv) {
+      f.ai.chainAttempted = false;
+      return null;
+    }
+    if (f.ai.chainAttempted) return null;
+    f.ai.chainAttempted = true;
+    if (Math.random() > comboRate) return null;
+
+    const m = f.mv;
+    // Cancelar a Ultra (200+) o Súper (100+) en remate de combo
+    if (f.power >= 200 && Math.random() < 0.45 * comboRate) {
+      c.ultraKey = true;
+      return c;
+    }
+    if (f.power >= 100 && ((!m.next && !m.nextH && !m.nextK && !m.nextHK) || Math.random() < 0.35 * comboRate * aggMult)) {
+      c.special = true;
+      return c;
+    }
+    // Seguir ruta real de cadena (BASE_MOVES)
+    const opts = [];
+    if (m.next) opts.push("punch");
+    if (m.nextK) opts.push("kick");
+    if (m.nextH) opts.push("hpunch");
+    if (m.nextHK) opts.push("hkick");
+    if (opts.length) {
+      c[opts[Math.floor(Math.random() * opts.length)]] = true;
+      return c;
+    }
+    return null;
+  }
+
   function aiControl(f, opp, dt) {
     const c = {};
     if (game.phase !== "fight" && game.phase !== "finish") return c;
@@ -7757,54 +7891,241 @@
       return c;
     }
 
-    const d = DIFF[diffIdx];
+    const d = DIFF[diffIdx] || DIFF[1];
     const isBossAI = f.def.key === BOSS && (game.mode === 0 || game.isBossStage);
-    const aggMult = isBossAI ? Math.max(d.agg, 1.55) : d.agg;
-    const blockRate = isBossAI ? Math.max(d.block, 0.85) : d.block;
-    const reactMin = isBossAI ? Math.min(d.react[0], 0.08) : d.react[0];
-    const reactMax = isBossAI ? Math.min(d.react[1], 0.16) : d.react[1];
+    // El Jefe escala sobre la dificultad elegida para que en Fácil sea ganable y en Pesadilla brutal
+    const aggMult = isBossAI ? Math.min(1.85, d.agg * 1.2 + 0.12) : d.agg;
+    const blockRate = isBossAI ? Math.min(0.95, d.block + 0.14) : d.block;
+    const lowBlockRate = isBossAI ? Math.min(0.98, d.lowBlock + 0.12) : d.lowBlock;
+    const parryRate = isBossAI ? Math.min(0.42, d.parry + 0.08) : d.parry;
+    const comboRate = isBossAI ? Math.min(0.98, d.combo + 0.18) : d.combo;
+    const mixupRate = isBossAI ? Math.min(0.95, d.mixup + 0.15) : d.mixup;
+    const antiAirRate = isBossAI ? Math.min(0.96, d.antiAir + 0.15) : d.antiAir;
+    const punishRate = isBossAI ? Math.min(0.98, d.punish + 0.15) : d.punish;
+    const dashRate = isBossAI ? Math.min(0.95, d.dash + 0.15) : d.dash;
+    const projReact = isBossAI ? Math.min(0.98, d.projReact + 0.12) : d.projReact;
+    const reactMin = isBossAI ? Math.max(0.025, d.react[0] * 0.72) : d.react[0];
+    const reactMax = isBossAI ? Math.max(0.06, d.react[1] * 0.72) : d.react[1];
+
     const dx = opp.x - f.x;
     const adx = Math.abs(dx);
     const dir = dx >= 0 ? 1 : -1;
 
-    // Bloqueo reactivo si el jugador está atacando
-    if (opp.state === "attack" && adx < 245 && Math.random() < blockRate * 0.38) {
-      f.ai.blockT = isBossAI ? 0.34 : 0.28;
+    if (f.ai.parryCd > 0) f.ai.parryCd -= dt;
+    if (f.ai.backT > 0) f.ai.backT -= dt;
+
+    // 1. Continuación de Chain Combos cuando un golpe conecta
+    if (f.state === "attack") {
+      const chainCtl = aiChainFollowUp(f, comboRate, aggMult);
+      if (chainCtl) return chainCtl;
+      return c;
+    } else {
+      f.ai.chainAttempted = false;
     }
+
+    // 2. Ataque aéreo si la CPU saltó hacia el jugador
+    if (f.airborne) {
+      if (dir > 0) c.right = true;
+      else c.left = true;
+      if (!f.ai.jumpAtkDone && adx < 185 && f.vy < 200 && f.y > 25) {
+        f.ai.jumpAtkDone = true;
+        c.kick = true;
+      }
+      return c;
+    } else {
+      f.ai.jumpAtkDone = false;
+    }
+
+    // 3. Castigar si el oponente está MAREADO (Dizzy)
+    if (opp.state === "dizzy") {
+      if (adx > 145) {
+        if (dir > 0) c.right = true;
+        else c.left = true;
+        if (f.dashMoveCd <= 0 && adx < 340 && Math.random() < dashRate) c.dash = true;
+        return c;
+      }
+      if (f.power >= 200 && Math.random() < 0.75 * aggMult) c.ultraKey = true;
+      else if (f.power >= 100 && Math.random() < 0.6 * aggMult) c.special = true;
+      else c.hpunch = true;
+      return c;
+    }
+
+    // 4. Reacción a proyectiles entrantes (saltar por encima o bloquear)
+    for (const p of projectiles) {
+      if (p.owner === opp && !p._aiHandled) {
+        const pdx = f.x - p.x;
+        const movingToward = pdx * p.vx > 0;
+        const distP = Math.abs(pdx);
+        if (movingToward && distP < 340 && distP > 55) {
+          p._aiHandled = true;
+          if (Math.random() < projReact) {
+            if (distP > 135 && Math.random() < 0.52 + d.jumpIn * 0.4) {
+              c.up = true;
+              if (dir > 0) c.right = true;
+              else c.left = true;
+              return c;
+            } else {
+              f.ai.blockT = 0.28;
+              f.ai.blockLow = false;
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Defensa reactiva (evalúa UNA vez por ataque enemigo, no 60 veces/seg)
+    const oppAttacking = opp.state === "attack" || opp.state === "dashAtk" || opp.state === "special";
+    const oppInRecovery = opp.state === "attack" && opp.mv && opp.t > opp.mv.st + opp.mv.ac;
+    const oppThreat = oppAttacking && !oppInRecovery;
+
+    if (oppThreat && adx < 255) {
+      if (!f.ai.threatSeen) {
+        f.ai.threatSeen = true;
+        // Intento de Parada (Parry estilo SF3) en niveles altos
+        if (parryRate > 0 && f.ai.parryCd <= 0 && adx < 210 && Math.random() < parryRate) {
+          f.ai.parryCd = 0.7;
+          f.parryWin = game.time + 0.14;
+          if (dir > 0) c.right = true;
+          else c.left = true;
+          return c;
+        }
+        // Bloqueo según dificultad y lectura de golpe bajo/alto
+        if (Math.random() < blockRate) {
+          f.ai.blockT = isBossAI ? 0.34 : 0.28;
+          const isLow = opp.mv && opp.mv.h === "low";
+          const isOver = opp.mv && opp.mv.h === "overhead";
+          if (isLow) f.ai.blockLow = Math.random() < lowBlockRate;
+          else if (isOver) f.ai.blockLow = Math.random() > lowBlockRate;
+          else f.ai.blockLow = false;
+        }
+      }
+    } else {
+      f.ai.threatSeen = false;
+      // En Difícil/Pesadilla soltar bloqueo apenas el rival entra en recuperación para castigar
+      if (oppInRecovery && f.ai.blockT > 0 && Math.random() < punishRate) {
+        f.ai.blockT = 0;
+      }
+    }
+
     if (f.ai.blockT > 0) {
       f.ai.blockT -= dt;
       if (dir > 0) c.left = true;
       else c.right = true;
-      if (opp.mv && opp.mv.h === "low") c.down = true;
+      if (f.ai.blockLow) c.down = true;
       return c;
     }
 
-    // Acercarse si está lejos
+    // 6. Anti-aéreo cuando el jugador salta encima
+    if (opp.airborne && opp.y > 45 && adx < 195 && f.ai.next <= reactMax * 0.65) {
+      if (Math.random() < antiAirRate * dt * 12) {
+        f.ai.next = rand(reactMin, reactMax);
+        c.down = true;
+        c.hpunch = true; // Gancho / Uppercut anti-aéreo
+        return c;
+      }
+    }
+
+    // 7. Castigo inmediato (Whiff / Recovery / Taunt Punish)
+    if ((oppInRecovery || opp.state === "taunt") && adx < 215 && f.ai.next <= reactMax * 0.5) {
+      if (Math.random() < punishRate) {
+        f.ai.next = rand(reactMin, reactMax);
+        if (f.power >= 200 && Math.random() < 0.65) c.ultraKey = true;
+        else if (f.power >= 100 && Math.random() < 0.55) c.special = true;
+        else if (adx < 155) c.punch = true; // Inicia combo rápido
+        else if (f.dashMoveCd <= 0 && Math.random() < dashRate) c.dash = true;
+        else c.hpunch = true;
+        return c;
+      }
+    }
+
+    // 8. Footsies / micro-retroceso táctico en niveles medios/altos
+    if (f.ai.backT > 0 && adx < 260) {
+      if (dir > 0) c.left = true;
+      else c.right = true;
+      return c;
+    }
+
+    // 9. Combate a media y larga distancia
     if (adx > 175) {
       if (dir > 0) c.right = true;
       else c.left = true;
-      if (adx > 340 && Math.random() < dt * 1.45 * aggMult) {
-        c.special = f.power < 100; // Dispara proyectil
+
+      // Dash Especial sorpresivo a media distancia
+      if (adx < 390 && f.dashMoveCd <= 0 && Math.random() < dt * 1.4 * dashRate) {
+        c.dash = true;
+        return c;
       }
-      if (canAssist(f) && Math.random() < dt * (isBossAI ? 1.5 : 0.8) * aggMult) {
+      // Salto ofensivo (jump-in overhead)
+      if (adx > 185 && adx < 330 && Math.random() < dt * 1.1 * d.jumpIn) {
+        c.up = true;
+        return c;
+      }
+      // Proyectil a distancia (usa powerKey para no depender de tener < 100 poder)
+      if (adx > 310 && f.shotCd <= 0 && Math.random() < dt * 1.6 * aggMult) {
+        c.powerKey = true;
+        return c;
+      }
+      // Asistencia en rango medio/largo
+      if (canAssist(f) && Math.random() < dt * (isBossAI ? 1.5 : 0.95) * aggMult) {
         c.assist = true;
       }
     } else {
-      // En rango de combate cuerpo a cuerpo
+      // 10. Combate cuerpo a cuerpo (presión, mixups, agarres, combos, súper/ultra)
       f.ai.next -= dt;
       if (f.ai.next <= 0) {
         f.ai.next = rand(reactMin, reactMax);
-        if (f.power >= 300 && Math.random() < 0.65 * aggMult) {
-          c.ultraKey = true;
-        } else if (f.power >= 100 && Math.random() < 0.45 * aggMult) {
-          c.special = true;
-        } else {
-          const r = Math.random();
-          if (r < 0.32) c.punch = true;
-          else if (r < 0.58) c.kick = true;
-          else if (r < 0.8) c.hpunch = true;
-          else c.hkick = true;
+
+        // Si el jugador está bloqueando de cerca -> romper guardia con Agarre o Barrida baja
+        if (opp.state === "block" && adx < 140 && Math.random() < mixupRate) {
+          if (adx < 125 && Math.random() < 0.58) {
+            if (dir > 0) c.left = true;
+            else c.right = true;
+            c.punch = true; // Agarre (imbloqueable)
+          } else {
+            c.down = true;
+            c.hkick = true; // Barrida baja
+          }
+          return c;
         }
+
+        // Ultra (2 barras = 200 poder)
+        if (f.power >= 200 && Math.random() < 0.42 * aggMult) {
+          c.ultraKey = true;
+          return c;
+        }
+        // Súper (1 barra = 100 poder)
+        if (f.power >= 100 && Math.random() < 0.38 * aggMult) {
+          c.special = true;
+          return c;
+        }
+        // Asistencia en presión cercana
+        if (canAssist(f) && Math.random() < 0.22 * aggMult) {
+          c.assist = true;
+          return c;
+        }
+
+        // Mezcla de ataques: bajos, agarres, starters de combo, golpes fuertes y footsies
+        const r = Math.random();
+        if (adx < 122 && r < 0.16 * mixupRate) {
+          if (dir > 0) c.left = true;
+          else c.right = true;
+          c.punch = true; // Agarre sorpresivo
+        } else if (r < 0.34 * mixupRate) {
+          c.down = true;
+          if (Math.random() < 0.48) c.punch = true; // lowPunch (inicia cadena baja)
+          else if (Math.random() < 0.72) c.kick = true; // lowKick
+          else c.hkick = true; // sweep
+        } else if (r < 0.58) {
+          c.punch = true; // jab (rápido, inicia chain combo)
+        } else if (r < 0.76) {
+          c.kick = true; // kick (inicia chain combo)
+        } else if (r < 0.9) {
+          c.hpunch = true; // strong
+        } else {
+          c.hkick = true; // hkick
+        }
+      } else if (Math.random() < dt * 1.2 * d.footsies && adx < 115) {
+        f.ai.backT = rand(0.12, 0.24);
       }
     }
     return c;
@@ -7873,7 +8194,8 @@
     ctx.strokeRect(W / 2 - 48, 12, 96, 56);
     const tNum = Math.max(0, Math.ceil(timer));
     richText(String(tNum).padStart(2, "0"), W / 2, 42, 38, { color: tNum <= 10 ? "#ff3b3b" : "#ffe14a" });
-    pixelText("FREE FOR ALL · SMASH", W / 2, 82, 10, "#3ff0ff");
+    const dCfg = DIFF[diffIdx] || DIFF[1];
+    pixelText(`FREE FOR ALL · CPU ${DIFF_SHORT_NAMES[diffIdx] || "NORMAL"}`, W / 2, 82, 10, dCfg.col);
 
     // 4 Tarjetas Smash en la parte inferior
     const n = fighters.length;
@@ -7929,6 +8251,8 @@
   function aiControlSmash(f, opps, dt) {
     const c = {};
     if (game.phase !== "fight" || !opps.length) return c;
+    const d = DIFF[diffIdx] || DIFF[1];
+
     // Prioridad 1: Recuperación si está fuera del borde o cayendo al vacío
     if (f.x < SMASH_STAGE_L + 15 || f.x > SMASH_STAGE_R - 15 || f.y < -10) {
       if (f.x < W / 2) c.right = true;
@@ -7937,37 +8261,92 @@
       return c;
     }
 
-    // Buscar al oponente vivo más cercano
+    // Buscar al oponente vivo más cercano (en Difícil/Pesadilla prioriza rematar a quien tiene % alto cerca)
     let nearest = opps[0];
-    let bestDist = 1e9;
+    let bestScore = 1e9;
     for (const o of opps) {
       const dist = Math.hypot(o.x - f.x, o.y - f.y);
-      if (dist < bestDist) {
-        bestDist = dist;
+      const pctBonus = diffIdx >= 2 ? (o.smashPct || 0) * 1.4 : 0;
+      const score = dist - pctBonus;
+      if (score < bestScore) {
+        bestScore = score;
         nearest = o;
       }
     }
-    const d = DIFF[diffIdx];
     const dx = nearest.x - f.x;
     const dy = nearest.y - f.y;
     const adx = Math.abs(dx);
     const dir = dx >= 0 ? 1 : -1;
 
-    if (dy > 85 && !f.airborne && Math.random() < dt * 3.5) c.up = true;
-    else if (dy < -95 && f.y > 0 && !f.airborne && Math.random() < dt * 3.0) c.down = true;
+    // Chain combos en Smash
+    if (f.state === "attack") {
+      const chainCtl = aiChainFollowUp(f, d.combo, d.agg);
+      if (chainCtl) return chainCtl;
+      return c;
+    } else {
+      f.ai.chainAttempted = false;
+    }
+
+    // Bloqueo reactivo en tierra
+    const oppThreat = (nearest.state === "attack" || nearest.state === "dashAtk") && adx < 210 && Math.abs(dy) < 110;
+    if (oppThreat && !f.airborne) {
+      if (!f.ai.threatSeen) {
+        f.ai.threatSeen = true;
+        if (Math.random() < d.block * 0.85) {
+          f.ai.blockT = 0.24;
+          f.ai.blockLow = !!(nearest.mv && nearest.mv.h === "low" && Math.random() < d.lowBlock);
+        }
+      }
+    } else {
+      f.ai.threatSeen = false;
+    }
+    if (f.ai.blockT > 0 && !f.airborne) {
+      f.ai.blockT -= dt;
+      if (dir > 0) c.left = true;
+      else c.right = true;
+      if (f.ai.blockLow) c.down = true;
+      return c;
+    }
+
+    // Ataque aéreo si está en el aire cerca del rival
+    if (f.airborne) {
+      if (dir > 0) c.right = true;
+      else c.left = true;
+      if (adx < 155 && Math.abs(dy) < 110 && Math.random() < dt * 8 * d.agg) {
+        if ((nearest.smashPct || 0) >= 65 && Math.random() < 0.65) c.hpunch = true;
+        else c.kick = true;
+      }
+      return c;
+    }
+
+    if (dy > 85 && !f.airborne && Math.random() < dt * (2.5 + d.agg * 1.4)) c.up = true;
+    else if (dy < -95 && f.y > 0 && !f.airborne && Math.random() < dt * (2.2 + d.agg * 1.2)) c.down = true;
 
     if (adx > 165) {
       if (dir > 0) c.right = true;
       else c.left = true;
-      if (adx > 340 && Math.random() < dt * 1.1 * d.agg) c.special = f.power < 100;
-      if (canAssist(f) && Math.random() < dt * 0.65 * d.agg) c.assist = true;
+      if (adx < 370 && f.dashMoveCd <= 0 && Math.abs(dy) < 80 && Math.random() < dt * 1.2 * d.dash) {
+        c.dash = true;
+        return c;
+      }
+      if (adx > 310 && f.shotCd <= 0 && Math.random() < dt * 1.2 * d.agg) c.powerKey = true;
+      if (canAssist(f) && Math.random() < dt * 0.7 * d.agg) c.assist = true;
     } else {
       f.ai.next -= dt;
       if (f.ai.next <= 0) {
         f.ai.next = rand(d.react[0], d.react[1]);
-        if (f.power >= 300 && Math.random() < 0.45 * d.agg) c.ultraKey = true;
+        if (f.power >= 200 && Math.random() < 0.4 * d.agg) c.ultraKey = true;
         else if (f.power >= 100 && Math.random() < 0.35 * d.agg) c.special = true;
-        else {
+        else if ((nearest.smashPct || 0) >= 85 && Math.random() < 0.55 * d.agg) {
+          // Buscar KO fuerte (strong / hkick / uppercut) cuando el rival tiene % alto
+          const r = Math.random();
+          if (r < 0.4) c.hpunch = true;
+          else if (r < 0.75) c.hkick = true;
+          else {
+            c.down = true;
+            c.hpunch = true;
+          }
+        } else {
           const r = Math.random();
           if (r < 0.3) c.punch = true;
           else if (r < 0.56) c.kick = true;
@@ -8233,11 +8612,13 @@
     game.superFx = null;
     game.superDark = null;
     game.courtActive = false;
+    game.courtT = 0;
     game.courtFlash = 0;
     game.bloodSplatters = [];
     game.floorBlood = [];
     game.puxCars = [];
     game.smokeFogT = 0;
+    game.greenSmokeFogT = 0;
     game.condonRainT = 0;
     game.condonDrops = [];
     game.condonRainOwner = null;
@@ -10164,6 +10545,14 @@
       if (game.superFx) {
         game.superFx.t += dt;
         if (game.superFx.t >= game.superFx.life) game.superFx = null;
+      }
+      if (game.courtActive) {
+        game.courtT = Math.max(0, (game.courtT || 0) - dt);
+        if (game.courtT <= 0) {
+          game.courtActive = false;
+          game.floorBlood = [];
+          game.courtFlash = 0.35;
+        }
       }
       camUpdate(dt, game.activeFighters());
     }
