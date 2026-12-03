@@ -155,15 +155,37 @@
     },
   };
 
-  /* ---------------- controles táctiles (celular / navegador con mando en pantalla) ---------------- */
-  const MOBILE =
-    matchMedia("(pointer: coarse)").matches ||
-    (navigator.maxTouchPoints || 0) > 0 ||
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  /* ---------------- controles táctiles (solo celular / tablet sin mando conectado) ---------------- */
   const urlParams = new URLSearchParams(location.search);
+  const FORCE_TOUCH_URL = urlParams.get("touch") === "1";
+  const DISABLE_TOUCH_URL = urlParams.get("touch") === "0";
+  function detectMobileDevice() {
+    if (FORCE_TOUCH_URL) return true;
+    if (DISABLE_TOUCH_URL) return false;
+    const ua = navigator.userAgent || "";
+    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+    const isIpadDesktopUA = navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+    const coarseNoHover = matchMedia("(pointer: coarse)").matches && matchMedia("(hover: none)").matches;
+    return isMobileUA || isIpadDesktopUA || coarseNoHover;
+  }
+  const MOBILE = detectMobileDevice();
+  document.body.classList.toggle("is-mobile-device", MOBILE);
   const TOUCH_PREF_KEY = "nimbus_touch_pad";
   const TOUCH_OFFER_DISMISSED_KEY = "nimbus_touch_offer_dismissed";
-  const touch = { active: MOBILE, held: new Set(), tapped: new Set() };
+  const touch = { active: false, held: new Set(), tapped: new Set() };
+  let lastGamepadPresent = false;
+  let gamepadCount = 0;
+  function hasConnectedGamepad() {
+    if (gamepadCount > 0) return true;
+    if (!navigator.getGamepads) return false;
+    try {
+      return [...navigator.getGamepads()].some(
+        (g) => g && g.connected && ((g.buttons && g.buttons.length >= 4) || (g.axes && g.axes.length >= 2))
+      );
+    } catch (_) {
+      return false;
+    }
+  }
   let tapPoint = null;
   let lastTouchTapMs = 0;
   const FIGHT_HOME = { x: 185, y: 540, r: 95 };
@@ -262,7 +284,11 @@
   }
 
   function setTouchPadActive(enabled, persist = false) {
-    touch.active = !!enabled;
+    const gpConnected = hasConnectedGamepad();
+    lastGamepadPresent = gpConnected;
+    document.body.classList.toggle("gamepad-connected", gpConnected);
+    const allowTouch = (MOBILE || FORCE_TOUCH_URL) && !DISABLE_TOUCH_URL && !gpConnected;
+    touch.active = allowTouch && !!enabled;
     document.body.classList.toggle("touch-pad-on", touch.active);
     if (padEls.root) padEls.root.setAttribute("aria-hidden", touch.active ? "false" : "true");
     if (padEls.toggleBtn) {
@@ -270,10 +296,10 @@
       padEls.toggleBtn.classList.toggle("is-on", touch.active);
       padEls.toggleBtn.setAttribute("aria-pressed", touch.active ? "true" : "false");
     }
-    if (touch.active && padEls.offerBanner) {
+    if (padEls.offerBanner) {
       padEls.offerBanner.classList.remove("open");
     }
-    if (persist) {
+    if (persist && MOBILE) {
       try {
         localStorage.setItem(TOUCH_PREF_KEY, touch.active ? "on" : "off");
       } catch (_) {}
@@ -282,26 +308,38 @@
     fit();
   }
 
+  function syncGamepadTouchVisibility() {
+    const gpConnected = hasConnectedGamepad();
+    if (gpConnected === lastGamepadPresent) return;
+    lastGamepadPresent = gpConnected;
+    document.body.classList.toggle("gamepad-connected", gpConnected);
+    if (gpConnected) {
+      if (touch.active) setTouchPadActive(false, false);
+    } else if (MOBILE && !DISABLE_TOUCH_URL) {
+      let savedPref = null;
+      try {
+        savedPref = localStorage.getItem(TOUCH_PREF_KEY);
+      } catch (_) {}
+      if (savedPref !== "off") {
+        setTouchPadActive(true, false);
+      }
+    }
+  }
+
   function initTouchPadPreference() {
-    const qTouch = urlParams.get("touch");
     let savedPref = null;
-    let offerDismissed = false;
     try {
       savedPref = localStorage.getItem(TOUCH_PREF_KEY);
-      offerDismissed = localStorage.getItem(TOUCH_OFFER_DISMISSED_KEY) === "1";
     } catch (_) {}
 
-    if (qTouch === "1") {
+    if (FORCE_TOUCH_URL) {
       setTouchPadActive(true, false);
-    } else if (qTouch === "0") {
+    } else if (DISABLE_TOUCH_URL || !MOBILE || hasConnectedGamepad()) {
       setTouchPadActive(false, false);
-    } else if (savedPref === "on" || savedPref === "off") {
-      setTouchPadActive(savedPref === "on", false);
+    } else if (savedPref === "off") {
+      setTouchPadActive(false, false);
     } else {
-      setTouchPadActive(MOBILE, false);
-      if (!MOBILE && !offerDismissed && padEls.offerBanner) {
-        padEls.offerBanner.classList.add("open");
-      }
+      setTouchPadActive(true, false);
     }
 
     try {
@@ -393,7 +431,7 @@
     if (padScene === "fight" && game.p1) {
       const p1 = game.p1;
       const isFinish = game.phase === "finish";
-      let spLbl = "PODER";
+      let spLbl = "ESPECIAL";
       if (isFinish) spLbl = "HUMILLAR";
       else if (p1.power >= 200) spLbl = "ULTRA!";
       else if (p1.power >= 100) spLbl = "SÚPER!";
@@ -582,11 +620,12 @@
     "touchstart",
     () => {
       unlockAudio();
+      if (!MOBILE || DISABLE_TOUCH_URL || hasConnectedGamepad()) return;
       let pref = null;
       try {
         pref = localStorage.getItem(TOUCH_PREF_KEY);
       } catch (_) {}
-      if (!touch.active && pref !== "off" && urlParams.get("touch") !== "0") {
+      if (!touch.active && pref !== "off") {
         setTouchPadActive(true, false);
       }
     },
@@ -646,8 +685,13 @@
     count: 0,
     swapped: false,
   };
-  window.addEventListener("gamepadconnected", () => unlockAudio());
-  window.addEventListener("gamepaddisconnected", () => {});
+  window.addEventListener("gamepadconnected", () => {
+    unlockAudio();
+    syncGamepadTouchVisibility();
+  });
+  window.addEventListener("gamepaddisconnected", () => {
+    syncGamepadTouchVisibility();
+  });
   function padList() {
     if (!navigator.getGamepads) return [];
     const arr = [...navigator.getGamepads()]
@@ -686,6 +730,8 @@
   function padPoll() {
     const list = padList();
     pads.count = list.length;
+    gamepadCount = list.length;
+    syncGamepadTouchVisibility();
     for (let i = 0; i < 2; i++) {
       const gp = list[i];
       pads[i] = {
@@ -1400,8 +1446,11 @@
     assignGroup(females, true);
   }
 
+  const voiceAudioCache = new Map();
+
   const VoiceDirector = {
     current: null,
+    currentAudio: null,
     pending: null,
     timer: null,
     cooldowns: new WeakMap(),
@@ -1429,6 +1478,15 @@
       this.timer = null;
       const prev = this.current;
       this.current = null;
+      if (this.currentAudio) {
+        try {
+          this.currentAudio.onended = null;
+          this.currentAudio.onerror = null;
+          this.currentAudio.pause();
+          this.currentAudio.currentTime = 0;
+        } catch (_) {}
+        this.currentAudio = null;
+      }
       if (clearPending) this.pending = null;
       try {
         if ("speechSynthesis" in window && window.speechSynthesis.cancel) {
@@ -1451,36 +1509,19 @@
       return false;
     },
 
-    playNow(entry) {
-      if (muted || !entry || !entry.clean) {
-        if (entry && typeof entry.onDone === "function") entry.onDone(false);
-        return;
-      }
-      this.current = entry;
-      clearTimeout(this.timer);
-      setBgmDuck(true);
-
-      // Blip 8-bit inicial con timbre único por personaje/slot
-      const bf = entry.blipFreq || (entry.female ? 310 : 190 * (entry.pitch || 1));
-      const blips = Math.min(4, Math.max(2, Math.ceil(entry.clean.length / 10)));
-      for (let i = 0; i < blips; i++) {
-        setTimeout(() => {
-          if (this.current === entry) tone(bf + ((i * 47) % 110), 0.04, "sawtooth", 0.045);
-        }, i * 48);
-      }
-
+    playTTSFallback(entry) {
+      if (this.current !== entry) return;
       if (!("speechSynthesis" in window)) {
         const estMs = Math.max(1000, Math.min(3200, entry.clean.length * 55 + 500));
         this.timer = setTimeout(() => this.finishEntry(entry), estMs);
         return;
       }
-
       try {
         const u = new SpeechSynthesisUtterance(entry.clean);
         const chosen = entry.voice || pickSpanishVoice(!!entry.female, entry.slotIdx || 0, entry.lang || null);
         if (chosen) u.voice = chosen;
         u.lang = entry.lang || (chosen && chosen.lang) || "es-CL";
-        u.pitch = entry.female ? Math.max(1.26, entry.pitch || 1.38) : clamp(entry.pitch || 1.0, 0.65, 1.35);
+        u.pitch = entry.female ? Math.max(1.26, entry.pitch || 1.38) : clamp(entry.pitch || 0.86, 0.52, 1.04);
         u.rate = clamp(entry.rate || 1.04, 0.85, 1.15);
         u.volume = 1.0;
         u.onend = () => this.finishEntry(entry);
@@ -1491,6 +1532,53 @@
       } catch (_) {
         this.finishEntry(entry);
       }
+    },
+
+    playNow(entry) {
+      if (muted || !entry || (!entry.clean && !entry.audioUrl)) {
+        if (entry && typeof entry.onDone === "function") entry.onDone(false);
+        return;
+      }
+      this.current = entry;
+      clearTimeout(this.timer);
+      setBgmDuck(true);
+
+      // 1. Prioridad: clips MP3 con 10 voces masculinas neurales distintas + 1 femenina chilena SOLO para Javi
+      if (entry.audioUrl) {
+        try {
+          let a = voiceAudioCache.get(entry.audioUrl);
+          if (!a) {
+            a = new Audio(entry.audioUrl);
+            a.preload = "auto";
+            voiceAudioCache.set(entry.audioUrl, a);
+          }
+          a.currentTime = 0;
+          a.volume = 1.0;
+          this.currentAudio = a;
+          a.onended = () => {
+            if (this.currentAudio === a) this.currentAudio = null;
+            this.finishEntry(entry);
+          };
+          a.onerror = () => {
+            if (this.currentAudio === a) this.currentAudio = null;
+            this.playTTSFallback(entry);
+          };
+          this.timer = setTimeout(() => this.finishEntry(entry), 8500);
+          const p = a.play();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => {
+              if (this.currentAudio === a) this.currentAudio = null;
+              this.playTTSFallback(entry);
+            });
+          }
+          return;
+        } catch (_) {
+          this.currentAudio = null;
+        }
+      }
+
+      // 2. Fallback TTS para luchadores custom o frases sin MP3
+      this.playTTSFallback(entry);
     },
 
     finishEntry(entry) {
@@ -1560,6 +1648,7 @@
       blipFreq: extra?.blipFreq || null,
       slotIdx: extra?.slotIdx || 0,
       prio,
+      audioUrl: extra?.audioUrl || null,
       category: extra?.category || null,
       cd: extra?.cd || 0,
       forceInterrupt: !!extra?.forceInterrupt,
@@ -3991,6 +4080,7 @@
         slotIdx: va.slotIdx || f.slot || 0,
         lang: opts.lang || null,
         prio,
+        audioUrl: opts.audioUrl || null,
         category: opts.category || null,
         cd: opts.cd || 0,
         forceInterrupt: !!opts.forceInterrupt,
@@ -4005,7 +4095,8 @@
     const txt = lines[lineKey];
     if (!txt) return;
     const lang = lineKey === "intro" && f.def.voiceProfile?.introLang ? f.def.voiceProfile.introLang : opts.lang || null;
-    say(f, txt, life, Object.assign({ category: lineKey, lang }, opts));
+    const audioUrl = BASE_ROSTER_KEYS.has(f.def.key) ? `assets/voices/${f.def.key}/${lineKey}.mp3` : null;
+    say(f, txt, life, Object.assign({ category: lineKey, lang, audioUrl }, opts));
   }
 
   function wrapLines(text, size, maxW) {
@@ -9890,7 +9981,11 @@
           flash = 0.35;
           shake(0.28, 12);
           SFX.bell();
-          speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+          speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, {
+            prio: VOICE_PRIO.CRITICAL,
+            forceInterrupt: true,
+            audioUrl: "assets/voices/announcer/pelea.mp3",
+          });
           popText(W / 2, H / 2 - 40, "¡PELEA CONCHETUMADRE!", { size: 64, color: "#ffd23b", life: 1.15, vy: 0 });
         };
 
@@ -9945,6 +10040,7 @@
             speakText(numWords[seq.cdNum] || String(seq.cdNum), 0.95, 1.12, true, false, {
               prio: VOICE_PRIO.CRITICAL,
               forceInterrupt: true,
+              audioUrl: `assets/voices/announcer/cd_${seq.cdNum}.mp3`,
             });
           }
           seq.cdT += dt;

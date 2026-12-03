@@ -113,6 +113,13 @@
         background: #3ff0ff;
         color: #17143a;
       }
+      body:not(.is-mobile-device) #btnTouchPad,
+      body.gamepad-connected #btnTouchPad,
+      body:not(.is-mobile-device) #touchOfferBanner,
+      body.gamepad-connected #touchOfferBanner,
+      body.gamepad-connected #mobilePad {
+        display: none !important;
+      }
       @media (max-width: 900px), (max-height: 540px) {
         .top-portal-bar {
           top: calc(4px + env(safe-area-inset-top, 0px));
@@ -239,22 +246,31 @@
         width: clamp(128px, 18vw, 168px);
         height: clamp(128px, 18vw, 168px);
         border-radius: 50%;
-        background: radial-gradient(circle at center, rgba(36, 26, 74, 0.72) 0%, rgba(14, 9, 30, 0.84) 75%);
-        border: 3px solid rgba(255, 210, 59, 0.78);
-        box-shadow: 0 0 0 3px rgba(23, 20, 58, 0.85), inset 0 0 18px rgba(63, 240, 255, 0.18);
-        opacity: 0.88;
+        background: radial-gradient(
+          circle at center,
+          rgba(255, 255, 255, 0.1) 0%,
+          rgba(32, 42, 82, 0.24) 62%,
+          rgba(255, 255, 255, 0.12) 100%
+        );
+        border: 2.5px solid rgba(255, 255, 255, 0.78);
+        box-shadow:
+          0 0 14px rgba(255, 255, 255, 0.2),
+          inset 0 0 18px rgba(255, 255, 255, 0.18);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
       }
       .pad-dir {
         position: absolute;
         font-family: "Press Start 2P", monospace;
-        font-size: 11px;
-        color: rgba(255, 255, 255, 0.45);
+        font-size: 10px;
+        color: rgba(255, 255, 255, 0.55);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
         pointer-events: none;
         transition: color 0.06s ease, transform 0.06s ease;
       }
       .pad-dir.active {
-        color: #3ff0ff;
-        text-shadow: 0 0 8px rgba(63, 240, 255, 0.85);
+        color: #ffffff;
+        text-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 16px rgba(63, 240, 255, 0.85);
       }
       .pad-dir[data-dir="up"] { top: 9px; left: 50%; transform: translateX(-50%); }
       .pad-dir[data-dir="down"] { bottom: 9px; left: 50%; transform: translateX(-50%); }
@@ -265,22 +281,29 @@
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 44%;
-        height: 44%;
-        margin-left: -22%;
-        margin-top: -22%;
+        width: 42%;
+        height: 42%;
+        margin-left: -21%;
+        margin-top: -21%;
         border-radius: 50%;
-        background: radial-gradient(circle at 35% 35%, #ffe169 0%, #f4c84a 55%, #b87b12 100%);
-        border: 3px solid #17143a;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+        background: radial-gradient(
+          circle at 35% 32%,
+          rgba(255, 255, 255, 0.72) 0%,
+          rgba(220, 238, 255, 0.34) 58%,
+          rgba(120, 175, 255, 0.22) 100%
+        );
+        border: 2px solid rgba(255, 255, 255, 0.88);
+        box-shadow:
+          0 0 12px rgba(255, 255, 255, 0.35),
+          inset 0 2px 6px rgba(255, 255, 255, 0.45);
         pointer-events: none;
         will-change: transform;
       }
 
       .pad-right {
         position: absolute;
-        right: calc(14px + env(safe-area-inset-right, 0px));
-        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        right: calc(10px + env(safe-area-inset-right, 0px));
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
         pointer-events: auto;
       }
 
@@ -290,7 +313,7 @@
         display: none;
       }
       #mobilePad[data-pad-scene="fight"] .pad-fight-btns {
-        display: grid;
+        display: block;
       }
       #mobilePad[data-pad-scene="menu"] .pad-menu-btns {
         display: flex;
@@ -299,12 +322,11 @@
         display: flex;
       }
 
+      /* Cluster ergonómico en arco traslúcido estilo arcade móvil */
       .pad-fight-btns {
-        grid-template-columns: repeat(3, clamp(58px, 7.6vw, 76px));
-        grid-template-rows: repeat(3, clamp(50px, 6.6vw, 66px));
-        gap: 7px;
-        align-items: center;
-        justify-items: center;
+        position: relative;
+        width: clamp(248px, 34vw, 326px);
+        height: clamp(220px, 30.5vw, 290px);
       }
       .pad-btn {
         appearance: none;
@@ -313,73 +335,122 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        width: 100%;
-        height: 100%;
         border-radius: 50%;
-        border: 3px solid #17143a;
-        box-shadow: 0 4px 0 #17143a, 0 0 12px rgba(0, 0, 0, 0.45);
-        font-family: "Chakra Petch", sans-serif;
-        font-weight: 700;
-        font-size: clamp(10px, 1.35vw, 12px);
-        line-height: 1.05;
+        border: 2.5px solid rgba(255, 255, 255, 0.84);
+        background: radial-gradient(
+          circle at 38% 30%,
+          rgba(255, 255, 255, 0.22) 0%,
+          var(--btn-tint, rgba(255, 255, 255, 0.26)) 65%,
+          var(--btn-edge, rgba(255, 255, 255, 0.16)) 100%
+        );
+        box-shadow:
+          0 0 12px rgba(255, 255, 255, 0.24),
+          0 0 18px var(--btn-glow, rgba(255, 255, 255, 0.16)),
+          inset 0 0 14px rgba(255, 255, 255, 0.22);
+        backdrop-filter: blur(1.5px);
+        -webkit-backdrop-filter: blur(1.5px);
+        font-family: "Press Start 2P", monospace;
+        font-weight: 400;
+        font-size: clamp(7px, 0.92vw, 9px);
+        letter-spacing: -0.3px;
+        line-height: 1.15;
         color: #ffffff;
-        text-shadow: 1px 1px 0 #17143a;
+        text-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.95),
+          0 0 6px rgba(0, 0, 0, 0.78),
+          1px 1px 0 rgba(0, 0, 0, 0.85);
         cursor: pointer;
-        opacity: 0.88;
-        transition: transform 0.06s ease, filter 0.08s ease, opacity 0.1s ease;
-        padding: 2px;
+        opacity: 0.94;
+        transition: transform 0.06s ease, filter 0.08s ease, opacity 0.1s ease, box-shadow 0.08s ease;
+        padding: 3px;
         text-align: center;
       }
-      .pad-btn.pressed,
+      .pad-fight-btns .pad-btn {
+        position: absolute;
+        width: var(--sz, 24%);
+        aspect-ratio: 1 / 1;
+        height: auto;
+        transform: translate(-50%, -50%);
+      }
+      .pad-fight-btns .pad-btn.pressed {
+        transform: translate(-50%, -50%) scale(0.91);
+        filter: brightness(1.3);
+        border-color: #ffffff;
+        box-shadow:
+          0 0 18px rgba(255, 255, 255, 0.75),
+          0 0 24px var(--btn-glow, rgba(255, 255, 255, 0.5)),
+          inset 0 0 20px rgba(255, 255, 255, 0.48);
+        opacity: 1;
+      }
+      .pad-menu-btns .pad-btn.pressed,
       .pad-util-btn.pressed {
-        transform: scale(0.91) translateY(2px);
-        filter: brightness(1.25);
-        box-shadow: 0 1px 0 #17143a, 0 0 14px rgba(255, 255, 255, 0.55);
+        transform: scale(0.92);
+        filter: brightness(1.3);
+        border-color: #ffffff;
+        box-shadow: 0 0 16px rgba(255, 255, 255, 0.7), inset 0 0 16px rgba(255, 255, 255, 0.4);
         opacity: 1;
       }
       .pad-btn.is-dim {
-        opacity: 0.45;
+        opacity: 0.42;
       }
       .pad-btn.is-ready {
         opacity: 0.98;
-        box-shadow: 0 4px 0 #17143a, 0 0 14px rgba(255, 210, 59, 0.78);
+        border-color: #ffffff;
+        box-shadow:
+          0 0 14px rgba(255, 255, 255, 0.55),
+          0 0 20px var(--btn-glow, rgba(255, 210, 59, 0.65)),
+          inset 0 0 16px rgba(255, 255, 255, 0.34);
       }
       .pad-btn.is-ultra-ready {
         animation: padPulse 0.7s infinite alternate;
       }
       @keyframes padPulse {
-        from { box-shadow: 0 4px 0 #17143a, 0 0 8px #ff2e7e; }
-        to { box-shadow: 0 4px 0 #17143a, 0 0 20px #3ff0ff; }
+        from {
+          box-shadow: 0 0 10px rgba(255, 255, 255, 0.55), 0 0 16px rgba(255, 46, 126, 0.75), inset 0 0 14px rgba(255, 255, 255, 0.3);
+        }
+        to {
+          box-shadow: 0 0 18px rgba(255, 255, 255, 0.9), 0 0 26px rgba(63, 240, 255, 0.9), inset 0 0 20px rgba(255, 255, 255, 0.5);
+        }
       }
 
-      /* Posición ergonómica del cluster de pelea (3x3) */
-      .btn-dash    { grid-column: 1; grid-row: 1; background: #2ea8ff; width: 88%; height: 88%; }
-      .btn-punch   { grid-column: 2; grid-row: 1; background: #2b6fe0; transform: translateY(8px); }
-      .btn-hpunch  { grid-column: 3; grid-row: 1; background: #e6a817; color: #17143a; text-shadow: none; }
-      .btn-assist  { grid-column: 1; grid-row: 2; background: #26b8c8; color: #091d24; text-shadow: none; width: 92%; height: 92%; }
-      .btn-kick    { grid-column: 2; grid-row: 2; background: #2fb85d; transform: translateY(8px); }
-      .btn-hkick   { grid-column: 3; grid-row: 2; background: #e03c3c; }
-      .btn-taunt   { grid-column: 1; grid-row: 3; background: #9a4dff; width: 84%; height: 84%; }
-      .btn-special { grid-column: 2; grid-row: 3; background: #ff6a2a; transform: translateY(6px); }
-      .btn-ultra   { grid-column: 3; grid-row: 3; background: #d91c7a; }
+      /* Distribución en arco natural (estilo botones flotantes traslúcidos) */
+      .btn-taunt   { left: 44%; top: 16%; --sz: 20.5%; --btn-tint: rgba(218, 92, 184, 0.36); --btn-edge: rgba(175, 58, 150, 0.22); --btn-glow: rgba(235, 110, 200, 0.32); }
+      .btn-special { left: 77%; top: 15%; --sz: 25.5%; --btn-tint: rgba(56, 174, 242, 0.38); --btn-edge: rgba(34, 128, 214, 0.24); --btn-glow: rgba(63, 215, 255, 0.36); }
+      .btn-dash    { left: 16%; top: 44%; --sz: 21.5%; --btn-tint: rgba(142, 74, 224, 0.44); --btn-edge: rgba(102, 46, 186, 0.28); --btn-glow: rgba(164, 96, 255, 0.36); }
+      .btn-hpunch  { left: 62%; top: 43%; --sz: 24%;   --btn-tint: rgba(242, 194, 48, 0.38); --btn-edge: rgba(206, 146, 22, 0.22); --btn-glow: rgba(255, 215, 72, 0.35); }
+      .btn-punch   { left: 38%; top: 61%; --sz: 24%;   --btn-tint: rgba(56, 122, 236, 0.42); --btn-edge: rgba(34, 86, 198, 0.24); --btn-glow: rgba(84, 152, 255, 0.36); }
+      .btn-hkick   { left: 86%; top: 60%; --sz: 24%;   --btn-tint: rgba(232, 72, 72, 0.4);   --btn-edge: rgba(186, 42, 42, 0.24); --btn-glow: rgba(255, 92, 92, 0.35); }
+      .btn-assist  { left: 15%; top: 82%; --sz: 20.5%; --btn-tint: rgba(185, 228, 240, 0.3); --btn-edge: rgba(110, 178, 200, 0.18); --btn-glow: rgba(190, 238, 255, 0.3); }
+      .btn-kick    { left: 61%; top: 85%; --sz: 24%;   --btn-tint: rgba(74, 204, 96, 0.4);   --btn-edge: rgba(44, 156, 66, 0.24); --btn-glow: rgba(96, 232, 120, 0.35); }
+      .btn-ultra   { left: 86%; top: 88%; --sz: 20%;   --btn-tint: rgba(236, 42, 134, 0.42); --btn-edge: rgba(182, 22, 96, 0.24); --btn-glow: rgba(255, 62, 158, 0.42); }
 
       .pad-menu-btns {
         align-items: flex-end;
-        gap: 10px;
+        gap: 12px;
       }
       .pad-menu-btns .pad-btn {
         width: clamp(64px, 9vw, 82px);
         height: clamp(64px, 9vw, 82px);
-        font-size: 12px;
+        font-size: 9px;
       }
       .pad-menu-btns .btn-ok {
         width: clamp(78px, 11vw, 96px);
         height: clamp(78px, 11vw, 96px);
-        background: #2fb85d;
-        font-size: 14px;
+        --btn-tint: rgba(74, 204, 96, 0.42);
+        --btn-edge: rgba(44, 156, 66, 0.24);
+        --btn-glow: rgba(96, 232, 120, 0.38);
+        font-size: 11px;
       }
-      .pad-menu-btns .btn-back { background: #e03c3c; }
-      .pad-menu-btns .btn-aux  { background: #9a4dff; }
+      .pad-menu-btns .btn-back {
+        --btn-tint: rgba(232, 72, 72, 0.4);
+        --btn-edge: rgba(186, 42, 42, 0.24);
+        --btn-glow: rgba(255, 92, 92, 0.36);
+      }
+      .pad-menu-btns .btn-aux {
+        --btn-tint: rgba(154, 77, 255, 0.4);
+        --btn-edge: rgba(110, 44, 198, 0.24);
+        --btn-glow: rgba(176, 108, 255, 0.36);
+      }
 
       .pad-pause-btns {
         flex-direction: column;
@@ -388,7 +459,7 @@
       }
       .pad-pause-btns .pad-util-btn {
         padding: 10px 14px;
-        font-size: 11px;
+        font-size: 10px;
       }
 
       .pad-fight-utils {
@@ -408,13 +479,16 @@
         appearance: none;
         -webkit-appearance: none;
         padding: 6px 10px;
-        border-radius: 10px;
-        background: rgba(23, 18, 48, 0.88);
-        color: #ffe14a;
-        border: 2px solid #ffd23b;
-        box-shadow: 0 3px 0 #17143a;
+        border-radius: 999px;
+        background: rgba(18, 16, 36, 0.48);
+        color: #ffffff;
+        border: 2px solid rgba(255, 255, 255, 0.72);
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.16), inset 0 0 10px rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
         font-family: "Press Start 2P", monospace;
-        font-size: 8px;
+        font-size: 7.5px;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
         cursor: pointer;
         opacity: 0.9;
       }
@@ -435,34 +509,33 @@
           bottom: 0;
           left: 0;
           right: 0;
-          background: linear-gradient(180deg, #181034 0%, #090514 100%);
-          border-top: 3px solid #ffd23b;
+          background: radial-gradient(circle at 50% 0%, #201542 0%, #090514 85%);
+          border-top: 2px solid rgba(255, 255, 255, 0.35);
           pointer-events: auto;
           display: block;
         }
         body.touch-pad-on .pad-left {
           left: 12px;
           bottom: auto;
-          top: 52%;
+          top: 50%;
           transform: translateY(-50%);
         }
         body.touch-pad-on .pad-stick {
-          width: clamp(118px, 34vw, 152px);
-          height: clamp(118px, 34vw, 152px);
+          width: clamp(114px, 32vw, 148px);
+          height: clamp(114px, 32vw, 148px);
         }
         body.touch-pad-on .pad-right {
-          right: 10px;
+          right: 6px;
           bottom: auto;
-          top: 54%;
+          top: 50%;
           transform: translateY(-50%);
         }
         body.touch-pad-on .pad-fight-btns {
-          grid-template-columns: repeat(3, clamp(52px, 14.5vw, 66px));
-          grid-template-rows: repeat(3, clamp(48px, 13.2vw, 60px));
-          gap: 6px;
+          width: clamp(202px, 57vw, 258px);
+          height: clamp(182px, 51vw, 232px);
         }
         body.touch-pad-on .pad-btn {
-          font-size: 10px;
+          font-size: clamp(6.5px, 1.9vw, 8px);
         }
         body.touch-pad-on .pad-fight-utils {
           top: auto;
@@ -535,16 +608,17 @@
 
       <div class="pad-right">
         <div class="pad-fight-btns">
-          <button class="pad-btn btn-dash" type="button" data-btn="dash">DASH</button>
-          <button class="pad-btn btn-punch" type="button" data-btn="punch">PUÑO</button>
+          <button class="pad-btn btn-taunt" type="button" data-btn="taunt">BURLA</button>
+          <button class="pad-btn btn-special" type="button" data-btn="special">ESPECIAL</button>
+
+          <button class="pad-btn btn-dash" type="button" data-btn="dash">CORRER</button>
           <button class="pad-btn btn-hpunch" type="button" data-btn="hpunch">FUERTE</button>
 
-          <button class="pad-btn btn-assist" type="button" data-btn="assist">APOYO</button>
-          <button class="pad-btn btn-kick" type="button" data-btn="kick">PATADA</button>
-          <button class="pad-btn btn-hkick" type="button" data-btn="hkick">P.FUERTE</button>
+          <button class="pad-btn btn-punch" type="button" data-btn="punch">GOLPE</button>
+          <button class="pad-btn btn-hkick" type="button" data-btn="hkick">P. FUERTE</button>
 
-          <button class="pad-btn btn-taunt" type="button" data-btn="taunt">BURLA</button>
-          <button class="pad-btn btn-special" type="button" data-btn="special">PODER</button>
+          <button class="pad-btn btn-assist" type="button" data-btn="assist">AYUDA</button>
+          <button class="pad-btn btn-kick" type="button" data-btn="kick">PATADA</button>
           <button class="pad-btn btn-ultra is-dim" type="button" data-btn="ultraOrFatal">ULTRA</button>
         </div>
 
@@ -563,6 +637,6 @@
     </div>
 
     <script src="../js/characters.js"></script>
-    <script src="game.js?v=ficha6"></script>
+    <script src="game.js?v=ficha7"></script>
   </body>
 </html>
