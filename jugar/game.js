@@ -69,10 +69,6 @@
   const pressed = new Set();
   const justPressed = {};
   window.addEventListener("keydown", (e) => {
-    if (document.getElementById("creatorModal")?.classList.contains("open")) {
-      if (e.key === "Escape") closeCreatorModal();
-      return;
-    }
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "enter", "tab"].includes(k)) e.preventDefault();
     if (!keys.has(k)) {
@@ -149,11 +145,12 @@
       hpunch: ["v", "i"],
       kick: ["g", "j"],
       hkick: ["b", "k"],
-      special: ["r", "p", " "],
-      ultraKey: ["l"],
-      fatalKey: ["m"],
+      powerKey: ["o"],
+      special: ["r", "l", " "],
+      ultraKey: ["m", "h"],
+      fatalKey: ["c"],
       taunt: ["t"],
-      assist: ["e", "o"],
+      assist: ["e", "p"],
       dash: ["q"],
     },
   };
@@ -240,6 +237,10 @@
     if (creditsAudio) {
       creditsAudio.muted = muted;
       if (!muted && game.scene === "credits") ensureCreditsAudioPlaying();
+    }
+    if (bgmActiveAudio) {
+      bgmActiveAudio.muted = muted;
+      if (!muted && game.scene !== "credits") ensureBgmPlaying();
     }
     updateSoundIcons();
   }
@@ -394,16 +395,15 @@
       const isFinish = game.phase === "finish";
       let spLbl = "PODER";
       if (isFinish) spLbl = "HUMILLAR";
-      else if (p1.power >= 300) spLbl = "ULTRA!";
-      else if (p1.power >= 200) spLbl = "SÚPER!";
-      else if (p1.power >= 100) spLbl = "ESPECIAL";
+      else if (p1.power >= 200) spLbl = "ULTRA!";
+      else if (p1.power >= 100) spLbl = "SÚPER!";
       if (padEls.specialBtn && padUiCache.specialLabel !== spLbl) {
         padUiCache.specialLabel = spLbl;
         padEls.specialBtn.textContent = spLbl;
       }
 
       const ulLbl = isFinish ? "¡PEBRE!" : "ULTRA";
-      const ulReady = isFinish || p1.power >= 300;
+      const ulReady = isFinish || p1.power >= 200;
       const ulDim = !ulReady;
       if (padEls.ultraBtn) {
         if (padUiCache.ultraLabel !== ulLbl) {
@@ -679,6 +679,8 @@
       rt: b(7),
       back: b(8),
       start: b(9),
+      rax: gp.axes[2] || 0,
+      ray: gp.axes[3] || 0,
     };
   }
   function padPoll() {
@@ -736,7 +738,7 @@
         if (e0.start || e0.a || (game.mode === 1 && (e1.start || e1.a))) pressed.add("escape");
         if (e0.b || e0.back || (game.mode === 1 && (e1.b || e1.back))) pressed.add("backspace");
       }
-    } else if (game.scene !== "select" && game.scene !== "pad") {
+    } else if (game.scene !== "select" && game.scene !== "pad" && game.scene !== "controls") {
       if (e0.left) pressed.add("a");
       if (e0.right) pressed.add("d");
       if (e0.up) pressed.add("w");
@@ -770,6 +772,7 @@
       kick: anyPressed(...b.kick),
       hkick: anyPressed(...b.hkick),
       special: anyPressed(...b.special),
+      powerKey: anyPressed(...(b.powerKey || [])),
       ultraKey: anyPressed(...(b.ultraKey || [])),
       fatalKey: anyPressed(...(b.fatalKey || [])),
       taunt: anyPressed(...b.taunt),
@@ -847,6 +850,9 @@
         actx.resume().then(() => {
           if (actx && music.song) music.next = actx.currentTime + 0.05;
         }).catch(() => {});
+      }
+      if (bgmNeedsGesture && !muted && game.scene !== "credits") {
+        ensureBgmPlaying();
       }
     } catch (_) {}
   }
@@ -1097,7 +1103,116 @@
       steps++;
     }
   }
+  // Setlist oficial de música MP3 (Inicio, Menú y Escenarios · homologado a -14 LUFS)
+  const BGM_VOLUME = 0.22;
+  const BGM_DUCK_FACTOR = 0.42;
+  const CREDITS_VOLUME = 0.35;
+  const BGM_TRACKS = {
+    title: { src: "assets/audio/title_intro.mp3", vol: BGM_VOLUME },
+    menu: { src: "assets/audio/menu.mp3", vol: BGM_VOLUME },
+    stage_liquidos: { src: "assets/audio/stage_liquidos.mp3", vol: BGM_VOLUME },
+    stage_peragallo: { src: "assets/audio/stage_peragallo.mp3", vol: BGM_VOLUME },
+    stage_gimnasio_sje: { src: "assets/audio/stage_gimnasio_sje.mp3", vol: BGM_VOLUME },
+    stage_intendencia: { src: "assets/audio/stage_intendencia.mp3", vol: BGM_VOLUME },
+    stage_sanjuan: { src: "assets/audio/stage_sanjuan.mp3", vol: BGM_VOLUME },
+    stage_manquehue: { src: "assets/audio/stage_manquehue.mp3", vol: BGM_VOLUME },
+  };
+  const bgmAudioCache = {};
+  let bgmTrackName = null;
+  let bgmActiveAudio = null;
+  let bgmNeedsGesture = false;
+  let bgmDucked = false;
+
+  function bgmTargetVolume(name = bgmTrackName) {
+    const base = (name && BGM_TRACKS[name] ? BGM_TRACKS[name].vol : BGM_VOLUME);
+    return bgmDucked ? base * BGM_DUCK_FACTOR : base;
+  }
+
+  function setBgmDuck(active) {
+    bgmDucked = !!active;
+    if (bgmActiveAudio) {
+      bgmActiveAudio.volume = bgmTargetVolume();
+    }
+  }
+
+  function getBgmAudio(name) {
+    const spec = BGM_TRACKS[name];
+    if (!spec || typeof Audio === "undefined") return null;
+    if (!bgmAudioCache[name]) {
+      const a = new Audio();
+      a.src = spec.src;
+      a.preload = "metadata";
+      a.loop = true;
+      a.volume = spec.vol;
+      bgmAudioCache[name] = a;
+    }
+    return bgmAudioCache[name];
+  }
+
+  function stopBgmAudio() {
+    bgmNeedsGesture = false;
+    bgmTrackName = null;
+    if (!bgmActiveAudio) return;
+    try {
+      bgmActiveAudio.pause();
+      bgmActiveAudio.currentTime = 0;
+    } catch (_) {}
+    bgmActiveAudio = null;
+  }
+
+  function ensureBgmPlaying() {
+    if (!bgmActiveAudio || muted || document.hidden || game.scene === "credits") return;
+    bgmActiveAudio.muted = false;
+    if (bgmActiveAudio.paused) {
+      const pr = bgmActiveAudio.play();
+      if (pr && typeof pr.then === "function") {
+        pr.then(() => {
+          bgmNeedsGesture = false;
+        }).catch(() => {
+          bgmNeedsGesture = true;
+        });
+      }
+    } else {
+      bgmNeedsGesture = false;
+    }
+  }
+
   function setMusic(name) {
+    if (!name) {
+      stopBgmAudio();
+      music.song = null;
+      return;
+    }
+    if (BGM_TRACKS[name]) {
+      music.song = null;
+      if (bgmTrackName === name && bgmActiveAudio) {
+        ensureBgmPlaying();
+        return;
+      }
+      stopBgmAudio();
+      const a = getBgmAudio(name);
+      if (a) {
+        bgmTrackName = name;
+        bgmActiveAudio = a;
+        a.muted = muted;
+        a.volume = bgmTargetVolume(name);
+        try {
+          a.currentTime = 0;
+        } catch (_) {}
+        if (!muted && !document.hidden) {
+          const pr = a.play();
+          if (pr && typeof pr.then === "function") {
+            pr.then(() => {
+              bgmNeedsGesture = false;
+            }).catch(() => {
+              bgmNeedsGesture = true;
+            });
+          }
+        }
+      }
+      return;
+    }
+    stopBgmAudio();
     if (music.song === name) return;
     music.song = name;
     if (actx) {
@@ -1118,7 +1233,7 @@
     a.src = canMp3 ? "assets/audio/credits_walk.mp3" : "assets/audio/credits_walk.ogg";
     a.preload = "auto";
     a.loop = true;
-    a.volume = 0.85;
+    a.volume = CREDITS_VOLUME;
     creditsAudio = a;
     return creditsAudio;
   }
@@ -1187,92 +1302,255 @@
     noise(0.05, 0.22, 1800);
   }
 
-  // Síntesis de voz estilo arcade + Web Speech API en cola (con soporte de voz femenina)
-  const speechQueue = [];
-  let speechPlaying = false;
-  let speechTimer = null;
+  // Sistema de Voces IA Multi-Jugador (N voces diferenciadas) + Director de Prioridades e Interrupciones
+  const VOICE_PRIO = { AMBIENT: 1, ACTION: 2, IMPACT: 3, CLIMAX: 4, CRITICAL: 5 };
+  const voicePools = { male: [], female: [], fr: [], allEs: [], loaded: false };
 
-  function pickSpanishVoice(female = false) {
-    if (!("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+  function refreshVoicePools() {
+    if (!("speechSynthesis" in window) || !window.speechSynthesis.getVoices) return;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return;
     const esVoices = voices.filter((v) => /^es/i.test(v.lang || ""));
-    if (!esVoices.length) return null;
-    if (female) {
-      const femRe = /sabina|helena|laura|paulina|monica|mónica|paloma|camila|sofia|sofía|valentina|maria|maría|elena|lucia|lucía|conchita|penelope|penélope|mia|dalia|salome|salomé|catalina|female|mujer|natural/i;
-      const maleRe = /pablo|raul|raúl|jorge|diego|carlos|enrique|miguel|alvaro|álvaro|tomas|tomás|alonso|male|hombre/i;
-      return esVoices.find((v) => femRe.test(v.name || "")) || esVoices.find((v) => !maleRe.test(v.name || "")) || esVoices[0];
-    }
-    return esVoices.find((v) => /es-cl/i.test(v.lang || "")) || esVoices[0];
-  }
+    const frVoices = voices.filter((v) => /^fr/i.test(v.lang || ""));
+    const femRe = /sabina|helena|laura|paulina|monica|mónica|paloma|camila|sofia|sofía|valentina|maria|maría|elena|lucia|lucía|conchita|penelope|penélope|mia|dalia|salome|salomé|catalina|ximena|andrea|female|mujer/i;
+    const maleRe = /pablo|raul|raúl|jorge|diego|carlos|enrique|miguel|alvaro|álvaro|tomas|tomás|alonso|lorenzo|emilio|sebastian|sebastián|ernesto|gerardo|gonzalo|male|hombre/i;
 
-  function flushSpeechQueue() {
-    if (muted || !("speechSynthesis" in window)) {
-      speechQueue.length = 0;
-      speechPlaying = false;
-      return;
-    }
-    if (speechPlaying || speechQueue.length === 0) return;
-    const item = speechQueue.shift();
-    speechPlaying = true;
-    clearTimeout(speechTimer);
-    try {
-      const u = new SpeechSynthesisUtterance(item.clean);
-      const chosen = pickSpanishVoice(!!item.female);
-      if (chosen) u.voice = chosen;
-      u.lang = (chosen && chosen.lang) || "es-CL";
-      u.pitch = item.female ? Math.max(1.38, item.pitch) : item.pitch;
-      u.rate = Math.min(1.06, item.rate);
-      u.volume = 0.9;
-      const done = () => {
-        if (!speechPlaying) return;
-        speechPlaying = false;
-        clearTimeout(speechTimer);
-        setTimeout(flushSpeechQueue, 90);
-      };
-      u.onend = done;
-      u.onerror = done;
-      // Respaldo por si algún navegador no dispara onend
-      const estMs = Math.max(1600, Math.min(6000, item.clean.length * 75 + 900));
-      speechTimer = setTimeout(done, estMs);
-      window.speechSynthesis.speak(u);
-    } catch (e) {
-      speechPlaying = false;
-    }
-  }
+    const scoreEs = (v) => (/es-cl/i.test(v.lang) ? 0 : /es-ar|es-mx|es-419/i.test(v.lang) ? 1 : /es-us/i.test(v.lang) ? 2 : 3);
+    esVoices.sort((a, b) => scoreEs(a) - scoreEs(b));
 
-  function clearSpeech() {
-    speechQueue.length = 0;
-    speechPlaying = false;
-    clearTimeout(speechTimer);
+    const fem = esVoices.filter((v) => femRe.test(v.name || ""));
+    const maleExplicit = esVoices.filter((v) => maleRe.test(v.name || ""));
+    const maleOther = esVoices.filter((v) => !femRe.test(v.name || "") && !maleRe.test(v.name || ""));
+    voicePools.allEs = esVoices;
+    voicePools.female = fem.length ? fem : esVoices.slice();
+    voicePools.male = maleExplicit.length || maleOther.length ? [...maleExplicit, ...maleOther] : esVoices.slice();
+    voicePools.fr = frVoices;
+    voicePools.loaded = true;
+  }
+  if ("speechSynthesis" in window) {
+    refreshVoicePools();
     try {
-      if ("speechSynthesis" in window && window.speechSynthesis.cancel) {
-        window.speechSynthesis.cancel();
-      }
+      window.speechSynthesis.onvoiceschanged = refreshVoicePools;
     } catch (_) {}
   }
 
-  function speakText(txt, pitch = 1.0, rate = 1.05, priority = false, female = false) {
-    if (muted) return 1.2;
-    const clean = String(txt || "").replace(/[{#@%✦🐦🚲⚡🚬☕🥋🛌🥩🎮💸💍🤫🦘🧢😎🍔✌️]/g, "").trim();
-    if (!clean) return 0.8;
-
-    if (!speechPlaying) {
-      for (let i = 0; i < Math.min(6, Math.ceil(clean.length / 6)); i++) {
-        setTimeout(() => tone(190 * pitch + ((i * 53) % 140), 0.045, "sawtooth", 0.06), i * 50);
-      }
+  function pickSpanishVoice(female = false, slotIdx = 0, langHint = null) {
+    if (!("speechSynthesis" in window)) return null;
+    if (!voicePools.loaded) refreshVoicePools();
+    if (langHint && /^fr/i.test(langHint) && voicePools.fr.length) {
+      return voicePools.fr[slotIdx % voicePools.fr.length];
     }
+    const pool = female ? voicePools.female : voicePools.male;
+    if (!pool.length) return voicePools.allEs[0] || null;
+    return pool[Math.abs(slotIdx) % pool.length];
+  }
 
-    if ("speechSynthesis" in window) {
-      const entry = { clean, pitch, rate, female };
-      if (speechQueue.length >= 2) {
-        if (priority) speechQueue[1] = entry;
-        else speechQueue[speechQueue.length - 1] = entry;
+  // Asigna voces IA diferenciadas a todos los luchadores de la partida (2 varones o N varones en Free For All)
+  function assignMatchVoices(fighters) {
+    if (!fighters || !fighters.length) return;
+    if (!voicePools.loaded) refreshVoicePools();
+    const males = fighters.filter((f) => f && !f.def?.voiceFemale);
+    const females = fighters.filter((f) => f && !!f.def?.voiceFemale);
+    const usedPitches = [];
+
+    const assignGroup = (group, isFem) => {
+      const n = group.length;
+      const pool = isFem ? voicePools.female : voicePools.male;
+      const spreadRange = isFem ? [1.28, 1.54] : n <= 2 ? [0.80, 1.14] : [0.72, 1.24];
+      const rateSteps = [-0.06, 0.04, -0.02, 0.09, -0.09, 0.06];
+      const blipSteps = isFem ? [310, 360, 280] : [165, 225, 195, 260, 145, 240];
+
+      group.forEach((f, idx) => {
+        const vp = f.def?.voiceProfile || {};
+        const voice = pool.length ? pool[idx % pool.length] : null;
+        // Si hay más luchadores que voces distintas del SO, garantizamos separación clara de pitch + rate
+        const slotFrac = n <= 1 ? 0.5 : idx / (n - 1);
+        const slotPitch = spreadRange[0] + slotFrac * (spreadRange[1] - spreadRange[0]);
+        let pitch = n <= 1 ? (vp.basePitch || (isFem ? 1.38 : 0.96)) : vp.basePitch ? (vp.basePitch * 0.45 + slotPitch * 0.55) : slotPitch;
+
+        // Evitar colisión de tono entre varones en la misma pelea (separación mínima 0.14)
+        for (let guard = 0; guard < 8; guard++) {
+          if (!usedPitches.some((p) => Math.abs(p - pitch) < 0.13)) break;
+          pitch = spreadRange[0] + ((pitch - spreadRange[0] + 0.15) % Math.max(0.2, spreadRange[1] - spreadRange[0]));
+        }
+        pitch = clamp(pitch, isFem ? 1.24 : 0.68, isFem ? 1.60 : 1.32);
+        usedPitches.push(pitch);
+
+        const rate = clamp((vp.baseRate || 1.02) + (n > 1 ? rateSteps[idx % rateSteps.length] : 0), 0.88, 1.14);
+        const blipFreq = vp.blipFreq || blipSteps[idx % blipSteps.length];
+        f.voiceAssign = { voice, pitch, rate, blipFreq, female: isFem, slotIdx: idx };
+      });
+    };
+
+    assignGroup(males, false);
+    assignGroup(females, true);
+  }
+
+  const VoiceDirector = {
+    current: null,
+    pending: null,
+    timer: null,
+    cooldowns: new WeakMap(),
+
+    isSpeaking(speaker = null) {
+      if (!this.current) return false;
+      return speaker ? this.current.speaker === speaker : true;
+    },
+
+    checkCooldown(speaker, category, cdSec) {
+      if (!speaker || !category || !cdSec) return true;
+      let map = this.cooldowns.get(speaker);
+      if (!map) {
+        map = {};
+        this.cooldowns.set(speaker, map);
+      }
+      const now = performance.now() * 0.001;
+      if (map[category] && now - map[category] < cdSec) return false;
+      map[category] = now;
+      return true;
+    },
+
+    cancelCurrent(clearPending = false) {
+      clearTimeout(this.timer);
+      this.timer = null;
+      const prev = this.current;
+      this.current = null;
+      if (clearPending) this.pending = null;
+      try {
+        if ("speechSynthesis" in window && window.speechSynthesis.cancel) {
+          window.speechSynthesis.cancel();
+        }
+      } catch (_) {}
+      if (prev && typeof prev.onDone === "function") {
+        try { prev.onDone(true); } catch (_) {}
+      }
+      setBgmDuck(false);
+    },
+
+    // Si victim estaba hablando y attacker le cancela el golpe/acción, corta inmediatamente a victim
+    interruptSpeaker(victim, attacker = null) {
+      if (!victim || !this.current) return false;
+      if (this.current.speaker === victim && this.current.prio < VOICE_PRIO.CRITICAL) {
+        this.cancelCurrent(false);
+        return true;
+      }
+      return false;
+    },
+
+    playNow(entry) {
+      if (muted || !entry || !entry.clean) {
+        if (entry && typeof entry.onDone === "function") entry.onDone(false);
+        return;
+      }
+      this.current = entry;
+      clearTimeout(this.timer);
+      setBgmDuck(true);
+
+      // Blip 8-bit inicial con timbre único por personaje/slot
+      const bf = entry.blipFreq || (entry.female ? 310 : 190 * (entry.pitch || 1));
+      const blips = Math.min(4, Math.max(2, Math.ceil(entry.clean.length / 10)));
+      for (let i = 0; i < blips; i++) {
+        setTimeout(() => {
+          if (this.current === entry) tone(bf + ((i * 47) % 110), 0.04, "sawtooth", 0.045);
+        }, i * 48);
+      }
+
+      if (!("speechSynthesis" in window)) {
+        const estMs = Math.max(1000, Math.min(3200, entry.clean.length * 55 + 500));
+        this.timer = setTimeout(() => this.finishEntry(entry), estMs);
+        return;
+      }
+
+      try {
+        const u = new SpeechSynthesisUtterance(entry.clean);
+        const chosen = entry.voice || pickSpanishVoice(!!entry.female, entry.slotIdx || 0, entry.lang || null);
+        if (chosen) u.voice = chosen;
+        u.lang = entry.lang || (chosen && chosen.lang) || "es-CL";
+        u.pitch = entry.female ? Math.max(1.26, entry.pitch || 1.38) : clamp(entry.pitch || 1.0, 0.65, 1.35);
+        u.rate = clamp(entry.rate || 1.04, 0.85, 1.15);
+        u.volume = 1.0;
+        u.onend = () => this.finishEntry(entry);
+        u.onerror = () => this.finishEntry(entry);
+        const estMs = Math.max(1800, Math.min(8500, entry.clean.length * 95 + 1200));
+        this.timer = setTimeout(() => this.finishEntry(entry), estMs);
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        this.finishEntry(entry);
+      }
+    },
+
+    finishEntry(entry) {
+      if (this.current !== entry) return;
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.current = null;
+      if (typeof entry.onDone === "function") {
+        try { entry.onDone(false); } catch (_) {}
+      }
+      if (this.pending) {
+        const next = this.pending;
+        this.pending = null;
+        setTimeout(() => {
+          if (!this.current) this.playNow(next);
+        }, 70);
       } else {
-        speechQueue.push(entry);
+        setBgmDuck(false);
       }
-      flushSpeechQueue();
-    }
-    return Math.max(1.2, Math.min(3.0, clean.length * 0.055));
+    },
+
+    request(entry) {
+      if (muted || !entry || !entry.clean) return 0.8;
+      const prio = entry.prio ?? VOICE_PRIO.ACTION;
+      entry.prio = prio;
+
+      if (entry.category && entry.cd && !this.checkCooldown(entry.speaker, entry.category, entry.cd)) {
+        return 0.6;
+      }
+
+      if (!this.current) {
+        this.playNow(entry);
+      } else if (entry.forceInterrupt || prio > this.current.prio) {
+        // Prioridad superior o interrupción por contragolpe: corta la línea anterior y gana esta
+        this.cancelCurrent(prio >= VOICE_PRIO.CRITICAL);
+        this.playNow(entry);
+      } else if (prio >= VOICE_PRIO.CLIMAX) {
+        // Solo eventos Clímax/Críticos pueden esperar en el único slot pendiente
+        if (!this.pending || prio >= this.pending.prio) {
+          this.pending = entry;
+        }
+      }
+      // Si prio <= actual y < CLIMAX: no interrumpe ni encola audio obsoleto
+      return Math.max(1.2, Math.min(3.2, entry.clean.length * 0.055));
+    },
+  };
+
+  function clearSpeech() {
+    VoiceDirector.cancelCurrent(true);
+  }
+
+  function speakText(txt, pitch = 1.0, rate = 1.05, priority = false, female = false, extra = null) {
+    if (muted) return 1.2;
+    const clean = String(txt || "")
+      .replace(/[{#@%✦🐦🚲⚡🚬☕🥋🛌🥩🎮💸💍🤫🦘🧢😎🍔✌️🔥🩸🥤🕶️📐❄️🐧📺💋🎙️📸🍺📰🍻🎪🥐🐌✨🇫🇷🥃💨💼💵🛴✒️🚐💕😁🦷]/g, "")
+      .trim();
+    if (!clean) return 0.8;
+    const prio = extra?.prio ?? (priority ? VOICE_PRIO.CLIMAX : VOICE_PRIO.ACTION);
+    return VoiceDirector.request({
+      speaker: extra?.speaker || null,
+      clean,
+      pitch,
+      rate,
+      female,
+      voice: extra?.voice || null,
+      lang: extra?.lang || null,
+      blipFreq: extra?.blipFreq || null,
+      slotIdx: extra?.slotIdx || 0,
+      prio,
+      category: extra?.category || null,
+      cd: extra?.cd || 0,
+      forceInterrupt: !!extra?.forceInterrupt,
+      onDone: extra?.onDone || null,
+    });
   }
   function announce(kind) {
     const MAP = {
@@ -1282,8 +1560,8 @@
       ann_r2: "ROUND DOS... ¡NO TE ACHUNCHES!",
       ann_rfinal: "¡ROUND FINAL! ¡A TODO O NADA!",
       ann_rf: "¡ROUND FINAL! ¡A TODO O NADA!",
-      ann_pelea: "¡YA PO CABROS, A PELEAR!",
-      ann_peleen: "¡YA PO CABROS, A PELEAR!",
+      ann_pelea: "¡PELEA CONCHETUMADRE!",
+      ann_peleen: "¡PELEA CONCHETUMADRE!",
       ann_ko: "¡K.O.! ¡SE LE APAGÓ LA TELE!",
       ann_perfecto: "¡VICTORIA PERFECTA! ¡LOS DEJASTE PAL LOLY!",
       ann_acaba_el: "¡ACÁBALO WN! ¡HAZLO PEBRE!",
@@ -1947,6 +2225,31 @@
   batiOrbIm._id = "ignacioflores-batineitor_orb";
   batiOrbIm.onload = () => { IMG["ignacioflores-batineitor_orb"] = batiOrbIm; };
   batiOrbIm.src = "assets/fighters/ignacioflores/ignacioflores-batineitor_orb.png";
+
+  // Carga automática opcional de los 27 sprites extra de la Ficha Excel (si el PNG aún no existe, el motor usa Canvas 8-bit)
+  const OPTIONAL_FICHA_SPRITES = {
+    ignacioflores: ["hug", "diploma", "whistle"],
+    paranoia: ["tilikum", "condom-shield", "zampedri"],
+    rodri: ["stonks", "boulder"],
+    inker69: ["scooter", "inkfist", "manga"],
+    benja: ["solarkick", "dunk", "solarpanel"],
+    luisluis: ["wheelie", "seat"],
+    pux: ["uc-ice"],
+    nekevera: ["perreo", "mic"],
+    javi: ["pipe-car", "scissors", "piscola"],
+    paputo: ["morro", "ring", "monumental"],
+    simone: ["dance", "everton"],
+  };
+  for (const [fk, list] of Object.entries(OPTIONAL_FICHA_SPRITES)) {
+    for (const suf of list) {
+      const sk = `${fk}-${suf}`;
+      const im = new Image();
+      im._id = sk;
+      im.onload = () => { IMG[sk] = im; };
+      im.onerror = () => {};
+      im.src = `assets/fighters/${fk}/${sk}.png`;
+    }
+  }
 
   // Retratos 8-bit oficiales para HUD, selección de luchadores y pantalla Versus
   for (const pk of ["luisluis", "luisluis_frozono", "benja", "ignacioflores", "ignacioflores_karate", "nekevera", "javi", "paputo", "rodri", "inker69", "pux", "paranoia", "simone"]) {
@@ -2886,6 +3189,349 @@
     },
   };
 
+  // Estadísticas según Estilo de Pelea (Ficha 8 Amigos · Fila 33)
+  const STYLE_STATS = {
+    balanced: { label: "EQUILIBRADO", hp: 100, speed: 365, dmgMult: 1.0, dashSpeed: 740, jumpVy: 1020, col: "#3ff0ff" },
+    fast:     { label: "VELOZ",       hp: 92,  speed: 425, dmgMult: 0.95, dashSpeed: 840, jumpVy: 1070, col: "#3bff7a" },
+    heavy:    { label: "HEAVY",       hp: 118, speed: 315, dmgMult: 1.15, dashSpeed: 660, jumpVy: 970,  col: "#ff8c2a" },
+  };
+
+  // Integración completa de la Ficha Excel ("Ficha 8 Amigos") para los 11 luchadores
+  const FICHA_DATA = {
+    ignacioflores: {
+      name: "IGNACIO PATRICIO FLORES JIMENEZ",
+      short: "IGNA",
+      title: '"FRED"',
+      style: "balanced",
+      voiceProfile: { basePitch: 1.08, baseRate: 1.05, blipFreq: 225 },
+      assistPartner: "paranoia",
+      assistPartnerLabel: "Yoyi",
+      special: { name: "Uber a Colón con Málaga", proj: "uber", desc: "Lanza un ícono de Uber a toda velocidad" },
+      dashMove: { name: "Vínculo amoroso", kind: "hug", desc: "Abraza al rival y lo empuja lejos", sprite: "ignacioflores-hug" },
+      superMove: { name: "Tormenta de caspa", kind: "dandruff", desc: "Explosión dramática y nieve de caspa desde su cabeza" },
+      ultraMove: { name: "Me gané todos los premios", kind: "diplomas", desc: "Combo 10 hits golpeando con diplomas del colegio", sprite: "ignacioflores-diploma" },
+      fatalMove: { name: "Silbido nazi", kind: "whistle", desc: "Duerme 2s con silbido saturado y remata con vendaval", sprite: "ignacioflores-whistle" },
+      voiceLines: {
+        intro: "¡Acá no hay recreo, compadre!",
+        power: "Oye, ¿pa dónde vai? Aaah, yo también me puedo ir con ustedes",
+        super: "Hasta el amanecer por el yoyi",
+        ultra: "Sale batido",
+        assist: "Yoyiiitoo",
+        taunt: "Soy la raja",
+        hurt: "Soy mejor compañero, no saco de boxeo",
+        dizzy: "¡No si no estoy actuando!",
+        ko: "No estoy de acuerdo",
+        win: "Como siempre, toco y me voy",
+        fatal: "Soy la raja",
+      },
+    },
+    paranoia: {
+      name: "RODRIGO PARANOIA",
+      short: "YOYI",
+      title: '"EL HALCÓN DE PERAGALLO"',
+      style: "balanced",
+      voiceProfile: { basePitch: 0.96, baseRate: 1.04, blipFreq: 195 },
+      assistPartner: "benja",
+      assistPartnerLabel: "Benja",
+      special: { name: "Mándame la dirección", proj: "gmaps", desc: "Lanza un pin gigante de Google Maps" },
+      dashMove: { name: "Modo Tilikum", kind: "tilikum", desc: "Aparece la orca Tilikum embistiendo al rival", sprite: "paranoia-tilikum" },
+      superMove: { name: "Paranoia", kind: "condom", desc: "Lo cubre un condón protector (daño + defensa)", sprite: "paranoia-condom-shield" },
+      ultraMove: { name: "Hasta el amanecer por mí", kind: "africano", desc: "Hace un africano imparable de 10 hits" },
+      fatalMove: { name: "El toro Zampedri", kind: "zampedri", desc: "Gesto de la franja y aparece Zampedri aplastando", sprite: "paranoia-zampedri" },
+      voiceLines: {
+        intro: "La mansa corneta",
+        power: "Mándame la dirección",
+        super: "¡Modo paranoia!",
+        ultra: "¡Hasta el amanecer por mí!",
+        assist: "Oye, diucs",
+        taunt: "Ya, pero ¿cuál es tu fuente?",
+        hurt: "¡Poolooo!",
+        dizzy: "¡Teereee!",
+        ko: "Pero que quede en off",
+        win: "¡¿Una piscola para celebrar?!",
+        fatal: "¿Rares? ¿De dónde sacaste esa wea?",
+      },
+    },
+    rodri: {
+      name: "EL RODRI",
+      short: "EL RODRI",
+      title: '"THE MONEYMAKER"',
+      style: "heavy",
+      voiceProfile: { basePitch: 0.78, baseRate: 0.96, blipFreq: 155 },
+      assistPartner: "simone",
+      assistPartnerLabel: "Simón",
+      special: { name: "Nest", proj: "nest", desc: "Lanza logos de Nest como proyectiles" },
+      dashMove: { name: "Stonks (meme)", kind: "stonks", desc: "Se impulsa en flecha verde bursátil dejando billetes", sprite: "rodri-stonks" },
+      superMove: { name: "Lluvia de dólares", kind: "dollars", desc: "Caen dólares del cielo golpeando por toda la arena" },
+      ultraMove: { name: "Maletín de dinero", kind: "briefcase", desc: "Combo 10 hits con maletín explotado de billetes" },
+      fatalMove: { name: "Escalada en búlder", kind: "boulder", desc: "Escala un muro de búlder y salta aplastando al rival", sprite: "rodri-boulder" },
+      voiceLines: {
+        intro: "Transformamos información en éxito empresarial",
+        power: "¡Optimízate!",
+        super: "¡Lluvia de dólares!",
+        ultra: "¡El dinero no compra la victoria… pero sí tu derrota!",
+        assist: "Ayúdame, compadre",
+        taunt: "¡Weón, pussy!",
+        hurt: "¡¿Eso fue un combo o un masaje?! ¡Jajaja!",
+        dizzy: "¡Mis acciones… están cayendo!",
+        ko: "¡Mis negocios… noooo!",
+        win: "¡Negocio cerrado, rival liquidado!",
+        fatal: "¡Estás despedido… de la vida!",
+      },
+    },
+    inker69: {
+      name: "INKER.69",
+      short: "INKER.69",
+      title: '"EL SINDICALISTA"',
+      style: "fast",
+      voiceProfile: { basePitch: 1.04, baseRate: 1.07, blipFreq: 235 },
+      assistPartner: "rodri",
+      assistPartnerLabel: "Rodri",
+      special: { name: "¿Quieres ver gotas?", proj: "ink", desc: "Dispara chorros de tinta negra vectorial" },
+      dashMove: { name: "Scooter hétero", kind: "scooter", desc: "Intenta atropellar al rival en su scooter eléctrico", sprite: "inker69-scooter" },
+      superMove: { name: "Su brochazo", kind: "brush", desc: "Triple combo devastador con su lápiz/pincel gigante" },
+      ultraMove: { name: "Tinta mortal", kind: "inkfist", desc: "Puño gigante de tinta cómic que aplasta al enemigo", sprite: "inker69-inkfist" },
+      fatalMove: { name: "¡FIN DEL ARCO, NASHEEE!", kind: "manga", desc: "Manga gigante atrapa al rival y lo cierra de golpe", sprite: "inker69-manga" },
+      voiceLines: {
+        intro: "Estoy muy chupete inside",
+        power: "¿Quieres ver gotas?",
+        super: "Brochazo de manual anananashei",
+        ultra: "Omae no monogatari wa, kono koma de owari da!",
+        assist: "Rodri, mi amor",
+        taunt: "¿Esa polera es retro?",
+        hurt: "¡Ey! Me dolió, pero no tanto como ella",
+        dizzy: "Nasheeee",
+        ko: "¡OTRA VEZ ME DEJARON HECHO MIERDA…!",
+        win: "¡Ahí tenís gordo puto! ¡Te la dedico pix!",
+        fatal: "¡SE ACABÓ TU ARCO… Y NO HAY SEGUNDA TEMPORADA!",
+      },
+    },
+    benja: {
+      name: "BENJA",
+      short: "BENJA",
+      title: '"EL CALAVERA"',
+      style: "balanced",
+      voiceProfile: { basePitch: 0.92, baseRate: 1.02, blipFreq: 185 },
+      assistPartner: "luisluis",
+      assistPartnerLabel: "Lucho",
+      special: { name: "Exploding Kittens", proj: "kittens", desc: "Lanza cajas explosivas de Exploding Kittens" },
+      dashMove: { name: "Patada fotovoltaica", kind: "solarkick", desc: "Pierna amarillo eléctrico + explosión de luz y chispas", sprite: "benja-solarkick" },
+      superMove: { name: "Clavada sangrienta", kind: "dunk", desc: "Aparece cancha de básquetbol, hace clavada y llueve sangre", sprite: "benja-dunk" },
+      ultraMove: { name: "¡Tormenta patagona!", kind: "patagonia", desc: "Viento austral + 12 patadas consecutivas a velocidad extrema" },
+      fatalMove: { name: "Energía solar", kind: "solar", desc: "Aparece un gran sol y paneles solares que explotan", sprite: "benja-solarpanel" },
+      voiceLines: {
+        intro: "I wanna fuck there",
+        power: "¡Exploding Kittens!",
+        super: "¡Clavada sangrienta!",
+        ultra: "¡Tormenta patagona!",
+        assist: "Dónde está frozono",
+        taunt: "No estoy peliando, solo tengo razón",
+        hurt: "Calmao nomá que te saco el kittens",
+        dizzy: "Lléame pa la casa",
+        ko: "Yo pensaba que la estaba haciendo",
+        win: "¡18 PISCOLAS, CERO DERROTAS!",
+        fatal: "NIVELES DE YA PARA",
+      },
+    },
+    luisluis: {
+      name: "LUISLUIS",
+      short: "LUIS LUIS",
+      title: '"EL HUEÓN DE LA BICI"',
+      style: "fast",
+      voiceProfile: { basePitch: 1.02, baseRate: 1.06, blipFreq: 215 },
+      assistPartner: "inker69",
+      assistPartnerLabel: "Mati",
+      special: { name: "Bandada", proj: "birds", desc: "Lanza una bandada de pajaritos contra el rival" },
+      dashMove: { name: "Derrape", kind: "bikedrift", desc: "Derrapa a toda velocidad con su bicicleta Gravel #49" },
+      superMove: { name: "Frozono", kind: "frozono", desc: "Se transforma en Frozono (10s) y dispara ráfaga de hielo" },
+      ultraMove: { name: "Boomerang", kind: "boomerang", desc: "Tira la bici/sillín como boomerang flotando mientras vuelve", sprite: "luisluis-seat" },
+      fatalMove: { name: "Wheelie", kind: "wheelie", desc: "Hace un wheelie y remata aplastando con la rueda trasera", sprite: "luisluis-wheelie" },
+      voiceLines: {
+        intro: "¿Podí comprarme chelas y después te las pago?",
+        power: "Pío pío, pío pío",
+        super: "Trolín trolín",
+        ultra: "¡Es más cómodo andar sin sillín!",
+        assist: "Hey, Inker",
+        taunt: "Gracias por las chelas, ahí te pago",
+        hurt: "Cuidado con la horquilla weón",
+        dizzy: "Mira como en Juan Gómez Millas",
+        ko: "Todo por usar la bici sin asiento",
+        win: "Te derrotó el hijo pródigo de Taltal",
+        fatal: "The New York Legend is back!",
+      },
+    },
+    pux: {
+      name: "PUX EL ESCAPARATES",
+      short: "PUX",
+      title: '"EL SOCIALMEDIA"',
+      style: "heavy",
+      voiceProfile: { basePitch: 0.86, baseRate: 0.99, blipFreq: 175 },
+      assistPartner: "javi",
+      assistPartnerLabel: "Javi",
+      special: { name: "Match", proj: "tinder", desc: "Lanza logos de Tinder y Bumble como proyectiles" },
+      dashMove: { name: "Te paso ruea'", kind: "puxcar", desc: "Viene en su auto a toda velocidad y atropella al rival" },
+      superMove: { name: "Bomba de Humo", kind: "smoketp", desc: "Tira bomba de humo y se teletransporta detrás del rival" },
+      ultraMove: { name: "Tinderazo", kind: "tinderazo", desc: "Hace match en Tinder con 2 MILFs que atacan en combo" },
+      fatalMove: { name: "LA UC-TÁRTIDA", kind: "uctartida", desc: "Logo gigante de Católica congela al rival y lo rompe", sprite: "pux-uc-ice" },
+      voiceLines: {
+        intro: "Lorea como te dejo pa la cagá sin dejar de respetar a las minorías",
+        power: "It's a Match!",
+        super: "¿Despedirse? No lo creo",
+        ultra: "¡Vengan mis reinas de Tinder!",
+        assist: "¡Paridad de género activada!",
+        taunt: "¿Te creí mejor que mí?",
+        hurt: "Ah mi plexo",
+        dizzy: "Oh no, ya no distingo micromachismos",
+        ko: "Me dejé ganar",
+        win: "Doy clases los jueves, no cobro mucho",
+        fatal: "¡Al fin no soy segundo!",
+      },
+    },
+    nekevera: {
+      name: "EL NEKE VERA",
+      short: "NEKE VERA",
+      title: '"EL DE KENYA"',
+      style: "balanced",
+      voiceProfile: { basePitch: 0.98, baseRate: 1.03, blipFreq: 205 },
+      assistPartner: "paputo",
+      assistPartnerLabel: "Papo",
+      special: { name: "¿Pero cómo?", proj: "qmark", desc: "Lanza signos de interrogación gigantes como proyectiles" },
+      dashMove: { name: "Hasta el -1", kind: "perreo", desc: "Posición de perreo sucio arremetiendo contra el rival", sprite: "nekevera-perreo" },
+      superMove: { name: "No hay remedio", kind: "cumbia", desc: "Saca micrófono cantando No hay remedio con ondas de sonido", sprite: "nekevera-mic" },
+      ultraMove: { name: "Care piter inverso", kind: "carepiter", desc: "Hace que el rival apague tele dejándolo aturdido 3s + combo" },
+      fatalMove: { name: "Canguro", kind: "canguro", desc: "Saca un canguro del bolsillo que masacra al rival" },
+      voiceLines: {
+        intro: "Démosle rápido que tengo que sacar al poroto",
+        power: "¿Pero cómo?",
+        super: "No hay remeeeedio",
+        ultra: "¿Y ahora quién es el care piter!?",
+        assist: "Cacha el papés",
+        taunt: "Hasta el poroto me entretiene más",
+        hurt: "¡WIPI! ¡WIPI!",
+        dizzy: "Parece que fue mucha cumbia por hoy",
+        ko: "Yiaa paaara",
+        win: "¡Cumbia nena!",
+        fatal: "¿Quería cumbia casera?",
+      },
+    },
+    javi: {
+      name: "JAVI",
+      short: "JAVI",
+      title: '"LA JAVI"',
+      style: "fast",
+      voiceProfile: { basePitch: 1.38, baseRate: 1.06, blipFreq: 320 },
+      assistPartner: "ignacioflores",
+      assistPartnerLabel: "Igna",
+      special: { name: "Yo abro los panes", proj: "marraqueta", desc: "Lanza marraquetas abiertas como proyectiles" },
+      dashMove: { name: "¡Pipe!", kind: "pipecar", desc: "Aparece el Pipe en auto y choca al rival", sprite: "javi-pipe-car" },
+      superMove: { name: "Tu chasquilla está muy larga", kind: "scissors", desc: "Saca unas tijeras enormes y corta al rival", sprite: "javi-scissors" },
+      ultraMove: { name: "Al seco", kind: "alseco", desc: "Se toma una piscola al seco y se vuelve loca golpeando", sprite: "javi-piscola" },
+      fatalMove: { name: "Yo cierro los panes", kind: "closepanes", desc: "Los bordes izq/der de la pantalla se cierran aplastando" },
+      voiceLines: {
+        intro: "Aparezco solo para sacarles la chucha",
+        power: "Yo abro los panes",
+        super: "Tu chasquilla está muy larga",
+        ultra: "Por esto ya no tomo piscola",
+        assist: "¡Dónde está el igna!",
+        taunt: "¿En serio le vai a pegar a una mujer?",
+        hurt: "¡IIIIIIIIIIII!",
+        dizzy: "¿Pipe nos vamos?",
+        ko: "¡Chao! No me ven hasta el próximo año",
+        win: "Soy seca",
+        fatal: "Yo cierro los panes",
+      },
+    },
+    paputo: {
+      name: "PAPUTO",
+      short: "PAPUTO",
+      title: '"EL ROOMIE DEL BENJA"',
+      style: "heavy",
+      voiceProfile: { basePitch: 0.82, baseRate: 0.93, blipFreq: 165 },
+      assistPartner: "pux",
+      assistPartnerLabel: "Pixi (Pux)",
+      special: { name: "¡TOMA, DESDE ARICA!", proj: "morro", desc: "Arranca un Morro de Arica miniatura y lo lanza con explosión", sprite: "paputo-morro" },
+      dashMove: { name: "Papito tómese una piscola", kind: "piscola", desc: "Arremete contra el rival golpeándolo con botella de pisco" },
+      superMove: { name: "Así como estar... estar calzado!", kind: "ring", desc: "Saca un anillo de compromiso que inmoviliza al rival", sprite: "paputo-ring" },
+      ultraMove: { name: "Se atora", kind: "greensmoke", desc: "Tira nube de humo verde mareando y golpeando al rival" },
+      fatalMove: { name: "El eterno", kind: "monumental", desc: "Aparece el Estadio Monumental de fondo y remata albo", sprite: "paputo-monumental" },
+      voiceLines: {
+        intro: "Big dick is back in town",
+        power: "¡TOMA, DESDE ARICA!",
+        super: "Así como estar... ¡estar calzado!",
+        ultra: "Tranqui si esta wea no pega",
+        assist: "Oe, pux",
+        taunt: "¿Aaa te tirita la pera o eris madre?",
+        hurt: "¡Calmao nomáaa!",
+        dizzy: "Estaban de la deterán",
+        ko: "¡PERDÍ LA PELEA… PERO EL ALBO NUNCA MUERE!",
+        win: "¡MI ÚNICO DÍA LIBRE Y ME HACÍ PELEAR CON VOH!",
+        fatal: "Saaaaaben que el Albo es el más popular",
+      },
+    },
+    simone: {
+      name: "SIMONE DE FRANCE",
+      short: "SIMONE",
+      title: '"EL FRANCHUTE"',
+      style: "fast",
+      voiceProfile: { basePitch: 1.12, baseRate: 1.07, blipFreq: 245, introLang: "fr-FR" },
+      assistPartner: "nekevera",
+      assistPartnerLabel: "Queno",
+      special: { name: "Malabares", proj: "clavas", desc: "Lanza clavas de malabares girando en llamas" },
+      dashMove: { name: "Baila", kind: "dance", desc: "Se mueve raro bailando mientras arremete contra el rival", sprite: "simone-dance" },
+      superMove: { name: "Pan francés", kind: "baguette", desc: "Golpea en ráfaga brutal con Baguettes francesas" },
+      ultraMove: { name: "Ever for ever", kind: "everton", desc: "Aparece el logo de Everton y dispara rayos láser al rival", sprite: "simone-everton" },
+      fatalMove: { name: "Malabar de la muerte", kind: "jugglekill", desc: "Malabarea con clavas y con el rival hasta rematarlo" },
+      voiceLines: {
+        intro: "Voulez vous coucher avec moi ce soir",
+        power: "¡Oh là là! ¡Clavas francesas en llamas!",
+        super: "¡Pan francés recién horneado, mon ami!",
+        ultra: "¡Ever for ever! ¡Rayo láser de Viña del Mar!",
+        assist: "¡Queno, mon ami, entra al circo!",
+        taunt: "¡Diez años en París haciendo malabares en la combi, mon ami!",
+        hurt: "¡Sacré bleu! ¡Cuidado con la boina!",
+        dizzy: "¿Cuál de las dos era?",
+        ko: "¡Oh non! ¡Se cayó la Torre Eiffel!",
+        win: "¡Oh là là! ¡El arte callejero y mi combi mandan en el torneo!",
+        fatal: "¡Malabar de la muerte! ¡Au revoir, mon ami!",
+      },
+    },
+  };
+
+  for (const [k, fd] of Object.entries(FICHA_DATA)) {
+    const ch = CHARS[k];
+    if (!ch) continue;
+    ch.name = fd.name;
+    ch.short = fd.short;
+    ch.title = fd.title;
+    ch.style = fd.style;
+    ch.styleInfo = STYLE_STATS[fd.style] || STYLE_STATS.balanced;
+    ch.voiceProfile = fd.voiceProfile;
+    ch.assistPartner = fd.assistPartner;
+    ch.assistPartnerLabel = fd.assistPartnerLabel;
+    ch.special = fd.special;
+    ch.dashMove = fd.dashMove;
+    ch.superMove = fd.superMove;
+    ch.ultraMove = fd.ultraMove;
+    ch.ultraName = `ULTRA: ¡${fd.ultraMove.name.toUpperCase()}!`;
+    ch.assistName = `¡APOYO: ${fd.assistPartnerLabel.toUpperCase()}!`;
+    ch.fatalMove = fd.fatalMove;
+    ch.fatalName = fd.fatalMove.name.toUpperCase();
+    ch.humilName = fd.fatalMove.name.toUpperCase();
+    ch.voiceLines = fd.voiceLines;
+    ch.taunts = [[`${k}_taunt`, fd.voiceLines.taunt], ...(ch.taunts || []).slice(0, 1)];
+    ch.win = [`${k}_win`, fd.voiceLines.win];
+    ch.movelist = [
+      ["↓ ↘ → + [X]  (O TECLA O / R)", `PODER: ${fd.special.name.toUpperCase()} — ${fd.special.desc}`],
+      ["↓ ↙ ← + [A]  (O TECLA Q / LT)", `DASH: ${fd.dashMove.name.toUpperCase()} — ${fd.dashMove.desc}`],
+      ["[RT] / [L]  (1 BARRA)", `SÚPER: ${fd.superMove.name.toUpperCase()} — ${fd.superMove.desc}`],
+      ["[M] / [H] / ←+[RT]  (2 BARRAS)", `ULTRA: ${fd.ultraMove.name.toUpperCase()} — ${fd.ultraMove.desc}`],
+      ["[RB]  (TECLA E / P)", `APOYO: LLAMA A ${fd.assistPartnerLabel.toUpperCase()} ("${fd.voiceLines.assist}")`],
+      ["[C] / ↓ ↓ + [Y]  (EN ¡ACÁBALO!)", `NIMBUSALITY: ${fd.fatalMove.name.toUpperCase()} — ${fd.fatalMove.desc}`],
+      ["[T] / [LB]", `BURLA (+PODER): "${fd.voiceLines.taunt}"`],
+      ["[X]→[X]→[Y]→[B] · →↓↘+[Y]", "COMBO CADENA · GANCHO ANTIAÉREO · ←+[X] AGARRE"],
+    ];
+  }
+
   const ROSTER = ["luisluis", "benja", "ignacioflores", "nekevera", "javi", "paputo", "rodri", "inker69", "pux", "paranoia", "simone"];
   const BASE_ROSTER_KEYS = new Set(ROSTER);
   function isBlockedCustomFighter(c) {
@@ -3205,10 +3851,12 @@
     if (!Number.isFinite(cam.z) || cam.z < 0.2 || cam.z > 3) cam.z = isSmashMode() ? 0.72 : 1;
     if (!fs || !fs.length) return;
     let tx = W / 2,
+      ty = 0,
       tz = 1.0;
     if (cam.focus && cam.focus.t > 0) {
       cam.focus.t -= dt;
       tx = Number.isFinite(cam.focus.x) ? cam.focus.x : W / 2;
+      ty = Number.isFinite(cam.focus.y) ? cam.focus.y : 0;
       tz = Number.isFinite(cam.focus.z) ? cam.focus.z : 1.15;
     } else if (isSmashMode()) {
       const xs = fs.map((f) => clamp(Number.isFinite(f.x) ? f.x : W / 2, SMASH_STAGE_L - 120, SMASH_STAGE_R + 120));
@@ -3235,6 +3883,7 @@
     const safeTz = clamp(Number.isFinite(tz) ? tz : 1, minZoom, 2.2);
     const targetCamX = isSmashMode() ? tx : clamp(tx, W / (2 * safeTz), W - W / (2 * safeTz));
     cam.x = lerp(cam.x, targetCamX, Math.min(1, dt * 7));
+    cam.y = lerp(Number.isFinite(cam.y) ? cam.y : 0, ty, Math.min(1, dt * 7));
     cam.z = clamp(lerp(cam.z, safeTz + (Number.isFinite(cam.kick) ? cam.kick : 0), Math.min(1, dt * 7)), minZoom, 2.5);
     if (!isSmashMode()) {
       const halfVis = W / (2 * cam.z);
@@ -3244,19 +3893,21 @@
   }
   function camApply() {
     if (!Number.isFinite(cam.x)) cam.x = W / 2;
+    if (!Number.isFinite(cam.y)) cam.y = 0;
     if (!Number.isFinite(cam.z) || cam.z < 0.2 || cam.z > 3) cam.z = 1;
     const gy = isSmashMode() ? SMASH_SCREEN_GROUND : GROUND;
-    ctx.translate(W / 2, gy);
+    ctx.translate(W / 2, gy + cam.y * cam.z);
     ctx.scale(cam.z, cam.z);
     ctx.translate(-cam.x, -GROUND);
   }
   function worldToScreen(wx, wy) {
     const gy = isSmashMode() ? SMASH_SCREEN_GROUND : GROUND;
     const cx = Number.isFinite(cam.x) ? cam.x : W / 2;
+    const cy = Number.isFinite(cam.y) ? cam.y : 0;
     const cz = Number.isFinite(cam.z) && cam.z > 0.1 ? cam.z : 1;
     return {
       x: (wx - cx) * cz + W / 2,
-      y: (wy - GROUND) * cz + gy,
+      y: (wy - GROUND + cy) * cz + gy,
     };
   }
   function shake(dur, amp) {
@@ -3301,13 +3952,46 @@
     });
     if (texts.length > 32) texts.splice(0, texts.length - 32);
   }
-  function say(f, text, life = 1.7) {
+  function say(f, text, life = 1.7, opts = {}) {
     if (!f || !text) return;
+    if (!f.voiceAssign) {
+      assignMatchVoices(game.fighters && game.fighters.length ? game.fighters : [f]);
+    }
+    const va = f.voiceAssign || {};
+    const prio = opts.prio ?? VOICE_PRIO.ACTION;
+    // Solo mostramos burbuja visual si tiene permiso de prioridad o es el hablante actual o no está en cooldown
     bubbles = bubbles.filter((b) => b.f !== f);
     bubbles.push({ f, text, t: 0, life });
     if (bubbles.length > 10) bubbles.splice(0, bubbles.length - 10);
     const isFem = !!f.def?.voiceFemale;
-    speakText(text, isFem ? 1.38 : f.def?.key === "luisluis" ? 1.02 : 0.9, 1.16, false, isFem);
+    speakText(
+      text,
+      va.pitch || (isFem ? 1.38 : 0.96),
+      va.rate || 1.04,
+      prio >= VOICE_PRIO.CLIMAX,
+      isFem,
+      {
+        speaker: f,
+        voice: va.voice || null,
+        blipFreq: va.blipFreq || null,
+        slotIdx: va.slotIdx || f.slot || 0,
+        lang: opts.lang || null,
+        prio,
+        category: opts.category || null,
+        cd: opts.cd || 0,
+        forceInterrupt: !!opts.forceInterrupt,
+        onDone: opts.onDone || null,
+      }
+    );
+  }
+
+  function sayLine(f, lineKey, life = 1.8, opts = {}) {
+    if (!f || !f.def) return;
+    const lines = f.def.voiceLines || {};
+    const txt = lines[lineKey];
+    if (!txt) return;
+    const lang = lineKey === "intro" && f.def.voiceProfile?.introLang ? f.def.voiceProfile.introLang : opts.lang || null;
+    say(f, txt, life, Object.assign({ category: lineKey, lang }, opts));
   }
 
   function wrapLines(text, size, maxW) {
@@ -3437,7 +4121,13 @@
       this.skin = 0;
       this.wins = 0;
       this.power = 0;
-      this.assistKey = slot === 0 ? "luisluis" : "benja";
+      const st = this.def.styleInfo || STYLE_STATS[this.def.style] || STYLE_STATS.balanced;
+      this.maxHp = st.hp || MAX_HP;
+      this.moveSpeed = st.speed || 360;
+      this.dmgMult = st.dmgMult || 1.0;
+      this.jumpVy = st.jumpVy || 1020;
+      this.dashSpeed = st.dashSpeed || 720;
+      this.assistKey = this.def.assistPartner || (slot === 0 ? "luisluis" : "benja");
       this.reset(true);
     }
 
@@ -3460,8 +4150,8 @@
       }
       this.vx = 0;
       this.vy = 0;
-      this.hp = MAX_HP;
-      this.lagHp = MAX_HP;
+      this.hp = this.maxHp || MAX_HP;
+      this.lagHp = this.maxHp || MAX_HP;
       this.lagDelay = 0;
       if (!keepPower) this.power = 0;
       this.state = "idle";
@@ -3472,6 +4162,9 @@
       this.chainOK = false;
       this.special = null;
       this.ultra = null;
+      this.dashAtk = null;
+      this.dashMoveCd = 0;
+      this.rootT = 0;
       this.combo = 0;
       this.lastHit = -9;
       this.stun = 0;
@@ -3571,8 +4264,12 @@
 
     startIntro() {
       this.setState("taunt");
-      const [v, txt] = pick(this.def.taunts);
-      say(this, txt, 1.9);
+      if (this.def.voiceLines?.intro) {
+        sayLine(this, "intro", 8.0, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+      } else {
+        const [v, txt] = pick(this.def.taunts);
+        say(this, txt, 8.0, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+      }
     }
 
     endIntro() {
@@ -3626,53 +4323,71 @@
       else SFX.whoosh();
     }
 
+    startDashSpecial(opp) {
+      if (this.dashMoveCd > 0) {
+        // Fallback: dash normal rápido si está en cooldown
+        this.vx = this.facing * (this.dashSpeed || 680);
+        SFX.whoosh();
+        return;
+      }
+      const dm = this.def.dashMove || { name: "EMBISTIDA", kind: "default" };
+      this.dashMoveCd = 2.4;
+      this.mv = null;
+      this.setState("dashAtk");
+      this.dashAtk = {
+        kind: dm.kind || "default",
+        name: dm.name || "DASH",
+        sprite: dm.sprite || null,
+        t: 0,
+        dur: dm.kind === "hug" ? 0.56 : 0.48,
+        hitDone: false,
+      };
+      this.vx = this.facing * ((this.dashSpeed || 740) * 1.12);
+      SFX.whooshH();
+      popText(this.x, GROUND - this.y - 320, `¡${dm.name.toUpperCase()}!`, {
+        size: 28,
+        color: this.def.nameCol || "#ffd23b",
+        life: 0.9,
+      });
+      if (dm.kind === "puxcar" || dm.kind === "pipecar") {
+        spawnPuxCar(this, false);
+      } else if (dm.kind === "stonks") {
+        burst(this.x, GROUND - this.y - 120, 14, ["#22c55e", "#4ade80", "#ffd23b"]);
+      } else if (dm.kind === "solarkick") {
+        burst(this.x, GROUND - this.y - 100, 16, ["#ffe14a", "#fff799", "#ff9a1f"]);
+      } else if (dm.kind === "tilikum") {
+        burst(this.x, GROUND - this.y - 90, 16, ["#38bdf8", "#ffffff", "#0f172a"]);
+      } else if (dm.kind === "bikedrift") {
+        SFX.bikeBell();
+        burst(this.x, GROUND - 20, 12, ["#ffd23b", "#3ff0ff", "#ffffff"]);
+      }
+    }
+
     startSpecial(opp, isSuper = false) {
-      const cost = isSuper ? 200 : 100;
+      // Súper de la Ficha Excel cuesta 1 barra (100 poder)
+      const cost = 100;
       if (this.power < cost) {
-        // Si no tiene barra pero hizo comando ↓↘→+Golpe, lanza proyectil rápido sin barra
         this.shootProjectile();
         return;
       }
       this.power -= cost;
       this.mv = null;
-      if (this.def.key === "pux") {
-        if (isSuper) {
-          spawnPuxCar(this, true);
-          this.setState("special");
-          this.special = { isSuper: true, puxCar: true, t: 0, hits: 6, nextHit: 9 };
-          game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 0.9 };
-          return;
-        } else {
-          triggerPuxSmokeBomb(this, 8.5);
-          return;
-        }
-      }
-      this.setState(isSuper ? "super" : "special");
-      this.special = { isSuper, t: 0, hits: 0, nextHit: 0.15 };
-      game.superFx = { who: this, isSuper, ultra: false, t: 0, life: isSuper ? 1.05 : 0.65 };
-      if (isSuper) {
-        SFX.max();
-        say(this, this.def.superMove.name, 1.6);
-      } else {
-        SFX.super();
-        say(this, this.def.special.name, 1.3);
-      }
-    }
+      const sm = this.def.superMove || { name: "¡SÚPER!", kind: "default" };
+      const kind = sm.kind || "default";
 
-    startUltra(opp, opts = {}) {
-      if (!opts.rush && this.power < 300) return false;
-      if (!opts.rush) this.power = 0;
-      this.mv = null;
-      if (this.def.key === "luisluis") {
+      // Súper: Frozono (Luis Luis)
+      if (kind === "frozono") {
         this.setState("transform");
         this.transformT = 0;
-        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.25 };
+        game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 1.05 };
         SFX.max();
         SFX.boom();
-        say(this, "¡Nena, dónde está mi super traje! ¡Modo Frozono activado!", 2.0);
-        return true;
+        sayLine(this, "super", 1.9, { prio: VOICE_PRIO.CLIMAX });
+        popText(this.x, GROUND - this.y - 340, "¡MODO FROZONO!", { size: 38, color: "#3ff0ff", life: 1.2 });
+        return;
       }
-      if (this.def.key === "benja") {
+      // Súper: Clavada sangrienta (Benja)
+      if (kind === "dunk") {
         this.setState("ultra");
         const goRight = this.x <= W / 2 ? 1 : -1;
         this.facing = goRight;
@@ -3680,48 +4395,29 @@
         this.ultra = { t: 0, phase: "court", startX: this.x, startY: this.y, rimX };
         game.courtActive = true;
         game.courtFlash = 0.65;
-        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.45 };
+        game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 1.25 };
         game.superDark = this;
         SFX.max();
         SFX.boom();
-        say(this, "¡SE CAMBIÓ A CANCHA DE BASKET! ¡CLAVADA CON DIENTES Y SANGRE!", 2.2);
-        popText(W / 2, 220, "¡¡CANCHA DE BASKET ACTIVADA!! 🏀", { size: 46, color: "#ff8c2a", life: 1.3, vy: 0 });
-        return true;
+        sayLine(this, "super", 2.0, { prio: VOICE_PRIO.CLIMAX });
+        popText(W / 2, 220, "¡¡CLAVADA SANGRIENTA!! 🏀🩸", { size: 42, color: "#ff3b4e", life: 1.2, vy: 0 });
+        return;
       }
-      if (this.def.key === "pux") {
-        this.setState("ultra");
-        this.facing = 1;
-        this.ultra = {
-          t: 0,
-          phase: "uc_couch",
-          kisses: 0,
-          nextKiss: 0.38,
-          finDone: false,
-          milfX: clamp(this.x + 280, 420, W - 260),
-          milfY: 0,
-          milfPose: 1,
-        };
-        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.35 };
-        SFX.max();
-        SFX.boom();
-        say(this, "¡Permiso cabros, juega la Católica! Las 2 MILFs atienden por mí ❄️🐧📺💋", 3.1);
-        popText(W / 2, 200, "¡¡LA CATO EN TV + BESOS DE LAS 2 MILFs!! 🐧❄️💋", { size: 38, color: "#7fe8ff", life: 1.5, vy: 0 });
-        return true;
-      }
-      if (this.def.key === "paranoia") {
-        this.condonT = 10.0;
-        game.condonRainT = 10.0;
+      // Súper: Paranoia / Condón (Yoyi)
+      if (kind === "condom") {
+        this.condonT = 8.0;
+        game.condonRainT = 8.0;
         game.condonRainOwner = this;
         game.condonHitCd = 0.55;
         game.condonDrops = [];
         const cols = ["#ff9ae0", "#7fe8ff", "#ffe57f", "#f8fafc", "#a8ffba"];
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 28; i++) {
           game.condonDrops.push({
             kind: i % 2 === 0 ? "condom" : "sperm",
             x: rand(24, W - 24),
             y: rand(-H * 0.85, H * 0.65),
             vx: rand(-42, 42),
-            vy: rand(195, 355),
+            vy: rand(195, 345),
             rot: rand(-0.6, 0.6),
             vrot: rand(-2.4, 2.4),
             phase: rand(0, Math.PI * 2),
@@ -3730,125 +4426,128 @@
           });
         }
         this.setState("idle");
-        flash = 0.45;
-        shake(0.45, 14);
-        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.55 };
+        flash = 0.4;
+        shake(0.35, 12);
+        game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 1.15 };
         SFX.max();
-        SFX.boom();
-        burst(this.x, GROUND - this.y - 160, 30, ["#ff9ae0", "#ffffff", "#ffd23b", "#7fe8ff"], {
-          vx: [-380, 380],
-          vy: [-420, 120],
-          size: [7, 15],
-          life: 0.8,
-        });
-        say(this, '¡LOS DEJAMOS "CON-DON" RODRIGO PARANOIA! ¡SAPEE, MÁS BIEN LOQUITA!', 2.8);
-        popText(W / 2, 210, '¡¡LOS DEJAMOS "CONDÓN" RODRIGO PARANOIA!!', { size: 38, color: "#ff9ae0", life: 1.8, vy: 0 });
-        return true;
+        sayLine(this, "super", 1.9, { prio: VOICE_PRIO.CLIMAX });
+        popText(this.x, GROUND - this.y - 340, "¡MODO PARANOIA!", { size: 36, color: "#ff9ae0", life: 1.2 });
+        return;
       }
-      if (this.def.key === "ignacioflores") {
-        this.setState("ultra");
-        this.vx = 0;
-        this.vy = 0;
-        const focusOpp = opp || game.activeFighters().find((f) => f !== this && f.state !== "ko" && !f.gone);
-        const tx = focusOpp ? focusOpp.x : clamp(this.x + this.facing * 420, LEFT + 80, RIGHT - 80);
-        this.facing = tx >= this.x ? 1 : -1;
-        for (const f of game.activeFighters()) {
-          if (f !== this && f.state !== "ko" && !f.gone && Math.abs(f.x - this.x) < 230) {
-            const dir = f.x >= this.x ? 1 : -1;
-            f.vx = dir * 460;
-            f.x = clamp(f.x + dir * 70, LEFT, RIGHT);
-          }
+      // Súper: Bomba de Humo + Teletransporte (Pux)
+      if (kind === "smoketp") {
+        triggerPuxSmokeBomb(this, 6.5);
+        if (opp) {
+          const behindX = clamp(opp.x - opp.facing * 125, LEFT + 40, RIGHT - 40);
+          burst(this.x, GROUND - this.y - 140, 20, ["#e2e8f0", "#cbd5e1", "#ffffff"]);
+          this.x = behindX;
+          this.facing = opp.x >= this.x ? 1 : -1;
+          burst(this.x, GROUND - this.y - 140, 20, ["#3ff0ff", "#e2e8f0", "#ffffff"]);
         }
-        const safeOrbX = clamp(this.x, 200, W - 200);
-        const initOrbY = GROUND - this.y - 382;
+        sayLine(this, "super", 1.8, { prio: VOICE_PRIO.CLIMAX });
+        popText(this.x, GROUND - this.y - 340, "¡BOMBA DE HUMO · TP!", { size: 34, color: "#7fe8ff", life: 1.1 });
+        return;
+      }
+
+      // Súper cinemático con mecánicas propias para el resto (dandruff, dollars, brush, cumbia, scissors, ring, baguette)
+      this.setState("super");
+      this.special = { isSuper: true, kind, t: 0, hits: 0, nextHit: 0.14 };
+      game.superFx = { who: this, isSuper: true, ultra: false, t: 0, life: 0.95 };
+      SFX.max();
+      sayLine(this, "super", 1.8, { prio: VOICE_PRIO.CLIMAX });
+      popText(this.x, GROUND - this.y - 340, `¡${sm.name.toUpperCase()}!`, {
+        size: 32,
+        color: this.def.nameCol || "#ffd23b",
+        life: 1.1,
+      });
+    }
+
+    startUltra(opp, opts = {}) {
+      // Ultra Combo de la Ficha Excel cuesta 2 barras (200 poder)
+      if (!opts.rush && this.power < 200) return false;
+      if (!opts.rush) this.power = Math.max(0, this.power - 200);
+      this.mv = null;
+      const um = this.def.ultraMove || { name: this.def.ultraName || "ULTRA COMBO", kind: "rush" };
+      const kind = um.kind || "rush";
+
+      // Ultra: Tinderazo (Pux — 2 MILFs atacando en combo)
+      if (kind === "tinderazo") {
+        this.setState("ultra");
+        this.facing = 1;
         this.ultra = {
           t: 0,
-          phase: "charge",
-          orbX: safeOrbX,
-          orbY: initOrbY,
-          startOrbX: safeOrbX,
-          startOrbY: initOrbY,
-          targetX: tx,
-          targetY: GROUND - 135,
-          orbScale: 0.2,
-          asked2: false,
-          hitDone: false,
+          phase: "uc_couch",
+          kisses: 0,
+          nextKiss: 0.34,
+          finDone: false,
+          milfX: clamp(this.x + 280, 420, W - 260),
+          milfY: 0,
+          milfPose: 1,
         };
-        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 0.52 };
-        game.superDark = this;
+        game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.25 };
         SFX.max();
         SFX.boom();
+        sayLine(this, "ultra", 2.2, { prio: VOICE_PRIO.CLIMAX, forceInterrupt: true });
+        popText(W / 2, 200, "¡¡TINDERAZO · 2 MILFs AL ATAQUE!! 🔥💋", { size: 38, color: "#ff4e88", life: 1.5, vy: 0 });
         return true;
       }
+
+      // Ultra Combo 10-12 hits cinematográfico personalizado por personaje
       this.setState("ultra");
-      this.ultra = { t: 0, phase: "dash", hits: 0, nextHit: 0, extra: 0, duo: !!opts.duo };
+      this.ultra = {
+        t: 0,
+        phase: "dash",
+        kind,
+        maxHits: kind === "patagonia" ? 12 : 10,
+        hits: 0,
+        nextHit: 0,
+        extra: 0,
+        duo: !!opts.duo,
+      };
       game.superFx = { who: this, isSuper: true, ultra: true, t: 0, life: 1.2 };
       game.superDark = this;
       SFX.max();
       SFX.boom();
-      say(this, this.def.ultraName, 1.8);
+      sayLine(this, "ultra", 2.2, { prio: VOICE_PRIO.CLIMAX, forceInterrupt: true });
+      popText(W / 2, 210, `¡¡ULTRA: ${um.name.toUpperCase()}!!`, {
+        size: 38,
+        color: this.def.nameCol || "#ffd23b",
+        life: 1.4,
+        vy: 0,
+      });
       return true;
     }
 
     shootProjectile() {
       if (this.shotCd > 0) return;
-      this.shotCd = 0.75;
+      this.shotCd = 0.72;
       this.setState("attack");
       this.mv = { f: "special", st: 0.08, ac: 0.12, rc: 0.22, dmg: 0, reach: 10, proj: true };
       this.hitDone = true;
       SFX.whooshH();
       const isFrozono = this.def.key === "luisluis" && this.frozonoT > 0;
       const pType = isFrozono ? "ice" : this.def.special?.proj || "bottle";
-      const isFlash = pType === "flash";
+      const isArc = pType === "morro" || pType === "rock" || pType === "kittens";
       const smash = isSmashMode();
       projectiles.push({
         type: pType,
         owner: this,
         x: this.x + this.facing * (smash ? 70 : 95),
         y: GROUND - this.y - (smash ? 136 : 185),
-        vx: this.facing * (isFlash ? 900 : isFrozono ? 880 : 760),
-        vy: pType === "rock" ? -180 : 0,
-        g: pType === "rock" ? 420 : 0,
+        vx: this.facing * (isFrozono ? 880 : pType === "uber" || pType === "birds" ? 840 : 760),
+        vy: isArc ? -190 : 0,
+        g: isArc ? 440 : 0,
         rot: 0,
-        dmg: isFrozono ? 9 : isFlash ? 8 : 7,
-        life: 1.8,
+        dmg: isFrozono ? 9 : pType === "morro" ? 9 : 7,
+        life: 1.85,
       });
-      const shout = isFrozono
-        ? "¡RAYO FROZONO!"
-        : this.def.key === "paranoia"
-          ? pick(["¡FLASH DE PRENSA! 📸", "¡SAPEE! 📸"])
-          : this.def.key === "pux"
-            ? "¡BOMBA DE HUMO! 💨"
-            : this.def.key === "benja"
-              ? "¡BALONAZO EN LLAMAS!"
-              : this.def.key === "luisluis"
-                ? "¡HIDRÁTATE!"
-                : this.def.key === "javi"
-                  ? "¡YO ABRO LOS PANES!"
-                  : "¡TOMA!";
-      if (this.def.key === "pux") {
-        game.smokeFogT = Math.max(game.smokeFogT || 0, 5.2);
-        burst(this.x, GROUND - this.y - 140, 22, ["#e2e8f0", "#cbd5e1", "#94a3b8", "#ffffff"], {
-          vx: [-340, 340],
-          vy: [-280, 40],
-          size: [14, 30],
-          g: -30,
-          life: 0.9,
-        });
-        if (game.time - (this.lastJokeT || -9) > 2.0) {
-          this.lastJokeT = game.time;
-          say(this, "¡Me fui sin despedirme del carrete! ¡Bomba de humo! 💨", 1.6);
-        }
-      }
+      const shout = isFrozono ? "¡RAYO FROZONO!" : `¡${(this.def.special?.name || "PODER").toUpperCase()}!`;
       popText(this.x + this.facing * (smash ? 55 : 70), GROUND - this.y - (smash ? 230 : 310), shout, {
-        size: 28,
-        color: this.def.key === "javi" ? "#ff9ae0" : "#3ff0ff",
-        life: 0.75,
+        size: 26,
+        color: this.def.nameCol || "#3ff0ff",
+        life: 0.85,
       });
-      if (this.def.key === "javi" && game.time - (this.lastJokeT || -9) > 1.5) {
-        this.lastJokeT = game.time;
-        say(this, pick(["¡Yo abro los panes!", "¡Yo abro los panes y va con doble queso!"]), 1.35);
-      }
+      sayLine(this, "power", 1.5, { prio: VOICE_PRIO.ACTION, cd: 2.4 });
     }
 
     takeHit(dmg, from, kb = 160, o = {}) {
@@ -3896,14 +4595,15 @@
         return false;
       }
 
-      // Escala de daño por Furia, Modo Frozono (x1.3), Modo ConDon (x1.25 ataque / x0.75 defensa) y Jefe Final
+      // Escala de daño por Estilo de Pelea, Furia, Modo Frozono (x1.3), Modo ConDon y Jefe Final
+      const styleMult = from && from.dmgMult ? from.dmgMult : 1.0;
       const mult = from && from.rage ? 1.25 : 1.0;
       const frozonoMult = from && from.frozonoT > 0 ? 1.3 : 1.0;
       const condonMult = (from && from.condonT > 0 ? 1.25 : 1.0) * (this.condonT > 0 ? 0.75 : 1.0);
       const isBossAtt = from && from.def.key === BOSS && from.cpu && (game.mode === 0 || game.isBossStage);
       const isBossDef = this.def.key === BOSS && this.cpu && (game.mode === 0 || game.isBossStage);
       const bossMult = (isBossAtt ? 1.25 : 1.0) * (isBossDef ? 0.68 : 1.0);
-      const realDmg = Math.max(1, Math.round(dmg * mult * frozonoMult * condonMult * bossMult));
+      const realDmg = Math.max(1, Math.round(dmg * styleMult * mult * frozonoMult * condonMult * bossMult));
       if (!game.firstHit && game.phase === "fight") {
         game.firstHit = true;
         if (from) {
@@ -3912,10 +4612,11 @@
         }
       }
 
-      // Contragolpe si el rival estaba atacando
-      const counter = this.state === "attack";
+      // Contragolpe si el rival estaba atacando/provocando -> cancela inmediatamente su frase en curso
+      const counter = this.state === "attack" || this.state === "dashAtk" || this.state === "taunt" || this.state === "special";
       if (counter) {
         popText(this.x, GROUND - 360, "¡CONTRAGOLPE!", { size: 38, color: "#ff9a1f", life: 0.9 });
+        VoiceDirector.interruptSpeaker(this, from);
       }
 
       this.hp = Math.max(0, this.hp - realDmg);
@@ -3998,8 +4699,14 @@
         this.dizzyT = 2.4;
         this.vx = 0;
         popText(this.x, GROUND - 380, "¡MAREADO!", { size: 44, color: "#ffe14a", life: 1.2 });
-        announce("ann_mareado");
+        VoiceDirector.interruptSpeaker(this, from);
+        sayLine(this, "dizzy", 1.9, { prio: VOICE_PRIO.IMPACT, forceInterrupt: true });
         return true;
+      }
+
+      // Frase al recibir un combo fuerte (2+ hits o golpe fuerte)
+      if ((this.combo >= 2 || o.big) && !this.ultraHeld) {
+        sayLine(this, "hurt", 1.5, { prio: VOICE_PRIO.ACTION, cd: 2.8 });
       }
 
       if (o.launch) {
@@ -4025,6 +4732,8 @@
       this.assistCd = Math.max(0, (this.assistCd || 0) - dt);
       this.assistPoseT = Math.max(0, (this.assistPoseT || 0) - dt);
       this.carCd = Math.max(0, (this.carCd || 0) - dt);
+      this.dashMoveCd = Math.max(0, (this.dashMoveCd || 0) - dt);
+      this.rootT = Math.max(0, (this.rootT || 0) - dt);
       if (this.bloodT > 0) {
         this.bloodT = Math.max(0, this.bloodT - dt);
         if (Math.random() < dt * 18) {
@@ -4139,6 +4848,7 @@
           opp.setState("hurt");
           opp.stun = 0.5;
           opp.vx = -opp.facing * 580;
+          VoiceDirector.interruptSpeaker(opp, this);
         }
         game.breakerFx = { t: 0, who: this };
         SFX.boom();
@@ -4478,7 +5188,7 @@
             SFX.boom();
             SFX.max();
             shake(0.55, 20);
-            if (this.def.key === "paputo") {
+            if (u.kind === "greensmoke" || this.def.key === "paputo") {
               burst(opp.x, GROUND - opp.y - 170, 36, ["#39ff6a", "#7dff4d", "#1d9a69", "#ffffff"], {
                 vx: [-420, 420],
                 vy: [-480, 120],
@@ -4486,16 +5196,33 @@
                 g: -80,
                 life: 0.9,
               });
+              if (opp && opp.hp > 0 && !isSmashMode()) {
+                opp.setState("dizzy");
+                opp.dizzyT = 2.4;
+                sayLine(opp, "dizzy", 1.8, { prio: VOICE_PRIO.IMPACT });
+              }
+            } else if (u.kind === "carepiter" && opp && opp.hp > 0 && !isSmashMode()) {
+              opp.setState("dizzy");
+              opp.dizzyT = 3.0;
+              popText(opp.x, GROUND - 370, "¡APAGÓ TELE (3s)!", { size: 38, color: "#3ff0ff", life: 1.4 });
+              sayLine(opp, "dizzy", 1.8, { prio: VOICE_PRIO.IMPACT });
+            } else if (u.kind === "everton") {
+              burst(opp.x, GROUND - opp.y - 170, 36, ["#ffd23b", "#1e56d9", "#ffffff"], { vx: [-500, 500], vy: [-500, 120], size: [8, 18], life: 0.85 });
+            } else if (u.kind === "inkfist") {
+              burst(opp.x, GROUND - opp.y - 160, 36, ["#111827", "#3ff0ff", "#ffffff"], { vx: [-460, 460], vy: [-440, 100], size: [9, 20], life: 0.85 });
+            } else if (u.kind === "patagonia") {
+              burst(opp.x, GROUND - opp.y - 160, 36, ["#7fe8ff", "#ffe14a", "#4ade80", "#ffffff"], { vx: [-520, 520], vy: [-480, 120], size: [8, 16], life: 0.9 });
+            } else if (u.kind === "diplomas") {
+              burst(opp.x, GROUND - opp.y - 180, 32, ["#ffd23b", "#fffbec", "#ff8c2a"], { vx: [-420, 420], vy: [-460, 80], size: [9, 17], life: 0.9 });
             }
+            const umName = (this.def.ultraMove?.name || "ULTRA COMBO").toUpperCase();
             popText(
               W / 2,
               440,
-              this.def.key === "paputo"
-                ? `¡¡GREEN SMOKE STRIKE!! (${u.hits + (u.extra || 0) + 1} GOLPES)`
-                : `¡ULTRA COMBO ${u.hits + (u.extra || 0) + 1} GOLPES!`,
+              `¡¡${umName}!! (${u.maxHits || u.hits + (u.extra || 0) + 1} GOLPES)`,
               {
-                size: 52,
-                color: this.def.key === "paputo" ? "#39ff6a" : "#3ff0ff",
+                size: 46,
+                color: this.def.nameCol || "#3ff0ff",
                 life: 1.4,
                 vy: 0,
               }
@@ -4509,7 +5236,40 @@
         return;
       }
 
-      // Estado ESPECIAL (1 barra) o SÚPER (2 barras)
+      // Estado DASH ESPECIAL (↓↙← + Patada / Q / LT)
+      if (this.state === "dashAtk" && this.dashAtk) {
+        const d = this.dashAtk;
+        d.t += dt;
+        this.vx = this.facing * ((this.dashSpeed || 740) * (d.kind === "hug" ? 0.95 : 1.15));
+        if (Math.random() < 0.45) {
+          const pCols = d.kind === "stonks" ? ["#22c55e", "#ffd23b"] : d.kind === "solarkick" ? ["#ffe14a", "#ff9a1f"] : d.kind === "tilikum" ? ["#38bdf8", "#ffffff"] : [this.def.sc2 || "#ffd23b", "#ffffff"];
+          burst(this.x - this.facing * 35, GROUND - this.y - 95, 2, pCols, { vx: [-140, 140], vy: [-140, 20], size: [6, 12], life: 0.35 });
+        }
+        if (!d.hitDone && d.t >= 0.06 && d.t <= d.dur - 0.08) {
+          for (const tgt of targets) {
+            const dx = (tgt.x - this.x) * this.facing;
+            if (dx > -40 && dx < 165 && Math.abs(tgt.y - this.y) < 150) {
+              d.hitDone = true;
+              const kb = d.kind === "hug" ? 560 : d.kind === "solarkick" || d.kind === "tilikum" ? 440 : 340;
+              tgt.takeHit(d.kind === "solarkick" ? 11 : 9, this, kb, {
+                big: true,
+                knockdown: d.kind === "bikedrift" || d.kind === "scooter" || d.kind === "perreo",
+                launch: d.kind === "tilikum" || d.kind === "hug" ? 560 : 0,
+              });
+              break;
+            }
+          }
+        }
+        if (d.t >= d.dur) {
+          this.dashAtk = null;
+          this.vx = 0;
+          this.setState("idle");
+        }
+        this.stepPos(dt);
+        return;
+      }
+
+      // Estado SÚPER (1 barra — Ficha Excel)
       if ((this.state === "special" || this.state === "super") && this.special) {
         const s = this.special;
         s.t += dt;
@@ -4532,24 +5292,36 @@
           this.stepPos(dt);
           return;
         }
-        const maxHits = s.isSuper ? 6 : 3;
-        this.vx = this.facing * (s.isSuper ? 620 : 480);
+        // Partículas temáticas por Súper
+        if (Math.random() < 0.55) {
+          if (s.kind === "dandruff") burst(this.x + rand(-180, 180), GROUND - 360, 3, ["#ffffff", "#e2e8f0"], { vx: [-60, 60], vy: [60, 180], g: 120, size: [6, 12], life: 0.7 });
+          else if (s.kind === "dollars") burst(rand(120, W - 120), 90, 3, ["#22c55e", "#4ade80", "#ffd23b"], { vx: [-80, 80], vy: [90, 220], g: 140, size: [8, 14], life: 0.8 });
+          else if (s.kind === "cumbia") burst(this.x + this.facing * 80, GROUND - 170, 3, ["#3ff0ff", "#ffd23b", "#ff4e88"], { vx: [-260, 260], vy: [-180, 180], g: 0, size: [7, 13], life: 0.45 });
+          else if (s.kind === "ring") burst(this.x + this.facing * 120, GROUND - 160, 3, ["#ffd23b", "#7fe8ff", "#ffffff"], { vx: [-180, 180], vy: [-200, 60], size: [6, 12], life: 0.5 });
+        }
+        const maxHits = s.kind === "brush" ? 3 : s.kind === "ring" ? 2 : 5;
+        this.vx = s.kind === "cumbia" || s.kind === "dandruff" || s.kind === "dollars" ? 0 : this.facing * 560;
         if (s.t >= s.nextHit && s.hits < maxHits) {
-          s.nextHit = s.t + 0.12;
+          s.nextHit = s.t + 0.14;
           s.hits++;
           if (s.hits === 1 && this.def.isCyclist) SFX.bikeBell();
+          const reachX = s.kind === "dandruff" || s.kind === "dollars" || s.kind === "cumbia" ? 520 : 240;
           for (const tgt of targets) {
-            if (Math.abs(tgt.x - this.x) < 210 && Math.abs(tgt.y - this.y) < 180) {
+            if (Math.abs(tgt.x - this.x) < reachX && Math.abs(tgt.y - this.y) < 220) {
               const last = s.hits === maxHits;
-              tgt.takeHit(s.isSuper ? 4.5 : 4, this, last ? 520 : 120, {
-                unblockable: s.isSuper,
-                launch: last ? 760 : 0,
+              tgt.takeHit(4.2, this, last ? 460 : 110, {
+                unblockable: true,
+                launch: last && s.kind !== "ring" ? 680 : 0,
                 big: last,
               });
+              if (s.kind === "ring" && last && tgt.hp > 0) {
+                tgt.rootT = 2.2;
+                popText(tgt.x, GROUND - 350, "💍 ¡INMOVILIZADO!", { size: 34, color: "#ffd23b", life: 1.2 });
+              }
             }
           }
         }
-        if (s.t > (s.isSuper ? 0.95 : 0.55)) {
+        if (s.t > 0.88) {
           this.special = null;
           this.vx = 0;
           this.setState("idle");
@@ -4654,8 +5426,8 @@
         }
         // Cancelación en cadena (Chain Combo estilo KOF / ConchetuFight)
         if (this.chainOK) {
-          if (this.ctl.ultraKey && this.power >= 300) return this.startUltra(opp);
-          if (this.ctl.special && this.power >= 100) return this.startSpecial(opp, this.power >= 200);
+          if (this.ctl.ultraKey && this.power >= 200) return this.startUltra(opp);
+          if (this.ctl.special && this.power >= 100) return this.startSpecial(opp, false);
           if (this.ctl.punch && m.next) return this.startMove(m.next);
           if (this.ctl.hpunch && m.nextH) return this.startMove(m.nextH);
           if (this.ctl.kick && m.nextK) return this.startMove(m.nextK);
@@ -4672,29 +5444,26 @@
       // Mirar siempre al oponente más cercano cuando está libre
       if (opp && !this.airborne) this.facing = opp.x >= this.x ? 1 : -1;
 
-      // Asistencia (Tecla E / O / RB): ¡Llama a la Bicicleta Gravel #49, Canguro Boxeador o compañero!
+      // Asistencia (Tecla E / P / RB): Llama al compañero asignado en la Ficha Excel
       if (this.ctl.assist && canAssist(this) && opp) {
         callAssist(this, opp);
       }
 
-      // Botón directo de Ultra (L) o Botón Especial/Súper/Ultra (R / Espacio / RT)
-      if (this.ctl.ultraKey && this.power >= 300 && opp) {
+      // Poder rápido directo (Tecla O)
+      if (this.ctl.powerKey) {
+        this.shootProjectile();
+        return;
+      }
+
+      // Botón directo de Ultra (M / H, 2 barras) o Botón Súper/Ultra (R / L / Espacio / RT)
+      if (this.ctl.ultraKey && this.power >= 200 && opp) {
         this.startUltra(opp);
         return;
       }
       if (this.ctl.special) {
         const holdingBack = this.facing > 0 ? this.ctl.left : this.ctl.right;
-        if (this.power >= 300 && !holdingBack && opp) {
-          this.startUltra(opp);
-          return;
-        }
-        if (this.def.key === "pux" && holdingBack && this.power < 200 && (this.carCd || 0) <= 0) {
-          this.carCd = 2.8;
-          spawnPuxCar(this, false);
-          return;
-        }
         if (this.power >= 200 && holdingBack && opp) {
-          this.startSuper(opp);
+          this.startUltra(opp);
           return;
         }
         if (this.power >= 100) {
@@ -4705,9 +5474,13 @@
         return;
       }
 
-      // Comandos direccionales (↓↘→ + Golpe = Proyectil; →↓↘ + Golpe = Gancho antiaéreo)
+      // Comandos direccionales (↓↘→ + Puño = Poder; ↓↙← + Patada = Dash Especial; →↓↘ + Puño = Gancho)
       if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["D", "DF", "F"], game.time)) {
         this.shootProjectile();
+        return;
+      }
+      if ((this.ctl.kick || this.ctl.hkick) && !this.airborne && this.hasMotion(["D", "DB", "B"], game.time)) {
+        this.startDashSpecial(opp);
         return;
       }
       if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["F", "D", "DF"], game.time)) {
@@ -4715,18 +5488,22 @@
         return;
       }
 
-      // Burla (T / LB)
+      // Burla / Provocación (T / LB)
       if (this.ctl.taunt && !this.airborne) {
         this.setState("taunt");
-        const [v, txt] = pick(this.def.taunts);
-        say(this, txt, 1.5);
+        if (this.def.voiceLines?.taunt) {
+          sayLine(this, "taunt", 1.6, { prio: VOICE_PRIO.AMBIENT, cd: 2.2 });
+        } else {
+          const [v, txt] = pick(this.def.taunts);
+          say(this, txt, 1.5, { prio: VOICE_PRIO.AMBIENT });
+        }
         return;
       }
 
-      // Carrera / Esquive (Q / LT)
+      // Dash Especial personalizado (Q / LT)
       if (this.ctl.dash && !this.airborne) {
-        this.vx = this.facing * 680;
-        SFX.whoosh();
+        this.startDashSpecial(opp);
+        return;
       }
 
       // Botones de ataque normal
@@ -4759,10 +5536,14 @@
         }
       }
 
-      // Movimiento horizontal, salto y doble salto Smash
-      if (!this.airborne) {
+      // Movimiento horizontal, salto y doble salto Smash (respetando Estilo de Pelea e inmovilización por anillo)
+      const spd = this.moveSpeed || 360;
+      if (this.rootT > 0) {
+        this.vx = 0;
+        if (!this.airborne) this.setState("idle");
+      } else if (!this.airborne) {
         if (this.ctl.up) {
-          this.vy = 1020;
+          this.vy = this.jumpVy || 1020;
           this.setState("jump");
           SFX.jump();
         } else if (isSmashMode() && this.y > 0 && this.ctl.down) {
@@ -4775,10 +5556,10 @@
           this.vx = 0;
           this.setState("crouch");
         } else if (this.ctl.left) {
-          this.vx = -360;
+          this.vx = -spd;
           this.setState("walk");
         } else if (this.ctl.right) {
-          this.vx = 360;
+          this.vx = spd;
           this.setState("walk");
         } else {
           this.vx *= 0.7;
@@ -4788,12 +5569,12 @@
       } else {
         if (isSmashMode() && this.ctl.up && this.airJumps > 0) {
           this.airJumps--;
-          this.vy = 960;
+          this.vy = (this.jumpVy || 1020) * 0.94;
           SFX.jump();
           burst(this.x, GROUND - this.y, 7, ["#ffffff", "#3ff0ff"]);
         }
-        if (this.ctl.left) this.vx = lerp(this.vx, -360, dt * 6);
-        if (this.ctl.right) this.vx = lerp(this.vx, 360, dt * 6);
+        if (this.ctl.left) this.vx = lerp(this.vx, -spd, dt * 6);
+        if (this.ctl.right) this.vx = lerp(this.vx, spd, dt * 6);
       }
 
       this.stepPos(dt);
@@ -4808,6 +5589,7 @@
       if (this.state === "transform") return this.transformT < 0.32 ? "trans1" : this.transformT < 0.65 ? "trans2" : "idle";
       if (this.assistPoseT > 0 && FREE.includes(this.state) && this.def.frames.callAssist) return "callAssist";
       if (this.state === "attack" && this.mv) return this.mv.f;
+      if (this.state === "dashAtk") return this.dashAtk?.kind === "hug" ? "throw" : this.dashAtk?.kind === "solarkick" ? "hkick" : "special";
       if (this.state === "walk") return "walk" + ((Math.floor(game.time * 10) % 4) + 1);
       if (this.state === "special") return this.special?.puxSmoke ? "superPose" : "special";
       if (this.state === "super" || this.state === "ultra") {
@@ -4998,7 +5780,144 @@
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot || 0);
-      if (p.type === "bottle") {
+      if (p.type === "uber") {
+        // Ícono de Uber (Ignacio Flores: Uber a Colón con Málaga)
+        ctx.fillStyle = "#0b0b0f";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4;
+        rrect(-28, -22, 56, 44, 10);
+        ctx.fill();
+        ctx.stroke();
+        pixelText("Uber", 0, 2, 13, "#ffffff", "center", null);
+      } else if (p.type === "gmaps") {
+        // Pin de Google Maps (Paranoia: Mándame la dirección)
+        ctx.fillStyle = "#ea4335";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, -10, 20, Math.PI, 0);
+        ctx.lineTo(0, 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, -10, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.type === "nest") {
+        // Logo Nest (Rodri: Nest)
+        ctx.fillStyle = "#0f172a";
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        pixelText("NEST", 0, 1, 10, "#7fe8ff", "center", null);
+      } else if (p.type === "kittens") {
+        // Caja de Exploding Kittens (Benja: Exploding Kittens)
+        ctx.fillStyle = "#dc2626";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 4;
+        rrect(-24, -22, 48, 44, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffd23b";
+        ctx.fillRect(-16, -12, 32, 12);
+        pixelText("🐱💥", 0, 8, 16, "#ffffff", "center", null);
+      } else if (p.type === "birds") {
+        // Bandada de pajaritos (Luis Luis: Bandada)
+        for (let bi = -1; bi <= 1; bi++) {
+          const bx = bi * 16, by = (bi % 2) * 12;
+          ctx.fillStyle = bi === 0 ? "#38bdf8" : "#ffd23b";
+          ctx.strokeStyle = "#14101f";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(bx, by, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ff6a2a";
+          ctx.fillRect(bx + 8, by - 2, 7, 5);
+        }
+      } else if (p.type === "tinder") {
+        // Logos Tinder & Bumble (Pux: Match)
+        ctx.fillStyle = "#ff4e88";
+        ctx.strokeStyle = "#ffd23b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(-8, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        pixelText("🔥", -8, 2, 18, "#ffffff", "center", null);
+        ctx.fillStyle = "#ffd23b";
+        ctx.beginPath();
+        ctx.arc(14, -6, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#14101f";
+        ctx.stroke();
+      } else if (p.type === "qmark") {
+        // Signo de interrogación (Neke Vera: ¿Pero cómo?)
+        ctx.fillStyle = "#3ff0ff";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        pixelText("?", 0, 4, 28, "#14101f", "center", null);
+      } else if (p.type === "marraqueta") {
+        // Marraqueta abierta (Javi: Yo abro los panes)
+        ctx.fillStyle = "#d9913b";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 4;
+        rrect(-26, -18, 24, 36, 10);
+        ctx.fill();
+        ctx.stroke();
+        rrect(2, -18, 24, 36, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff8dc";
+        ctx.fillRect(-20, -10, 12, 20);
+        ctx.fillRect(8, -10, 12, 20);
+      } else if (p.type === "morro") {
+        // Morro de Arica miniatura (Paputo: ¡TOMA, DESDE ARICA!)
+        if (isDrawable(IMG["paputo-morro"])) {
+          ctx.drawImage(IMG["paputo-morro"], -36, -32, 72, 64);
+        } else {
+          ctx.fillStyle = "#a16207";
+          ctx.strokeStyle = "#14101f";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-32, 20);
+          ctx.lineTo(-14, -18);
+          ctx.lineTo(18, -22);
+          ctx.lineTo(30, 20);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Bandera chilena en la cima
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(4, -36, 2, 16);
+          ctx.fillStyle = "#dc2626";
+          ctx.fillRect(6, -30, 14, 5);
+          ctx.fillStyle = "#1e56d9";
+          ctx.fillRect(6, -35, 6, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(12, -35, 8, 5);
+        }
+      } else if (p.type === "clavas") {
+        // Clava de malabares (Simone: Malabares)
+        ctx.fillStyle = "#ef4135";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 11, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffd23b";
+        ctx.fillRect(-5, 10, 10, 18);
+        ctx.strokeRect(-5, 10, 10, 18);
+      } else if (p.type === "bottle") {
         // Bidón isotónico de ciclismo
         ctx.fillStyle = "#3ff0ff";
         ctx.strokeStyle = "#14101f";
@@ -5296,11 +6215,8 @@
   }
 
   function callAssist(f, opp) {
-    const isCombi = f.def.key === "simone" || f.assistKey === "simone";
-    const isMilfs = !isCombi && (f.def.key === "pux" || f.assistKey === "pux");
-    const isKangaroo = !isCombi && !isMilfs && (f.def.key === "nekevera" || f.assistKey === "nekevera");
-    const isBikeAssist = !isCombi && !isMilfs && !isKangaroo && (f.def.key === "luisluis" || f.assistKey === "luisluis" || f.def.isCyclist);
-    const key = f.assistKey && CHARS[f.assistKey] ? f.assistKey : "luisluis";
+    const partnerKey = f.def.assistPartner || f.assistKey;
+    const key = partnerKey && CHARS[partnerKey] ? partnerKey : "luisluis";
     const def = CHARS[key];
     f.assistCd = ASSIST_CD;
     if (f.def.frames?.callAssist) {
@@ -5314,41 +6230,24 @@
       owner: f,
       target: opp,
       def,
-      isCombi,
-      isMilfs,
-      isBike: isBikeAssist,
-      isKangaroo,
+      isCombi: false,
+      isMilfs: false,
+      isBike: false,
+      isKangaroo: false,
       x: startX,
-      y: isCombi ? 0 : 220,
+      y: 220,
       vy: 0,
       targetX,
       dir,
-      phase: isCombi ? "strike" : "in",
+      phase: "in",
       t: 0,
       hitDone: false,
     });
 
-    if (isCombi) {
-      SFX.bikeBell();
-      tone(340, 0.16, "sawtooth", 0.35);
-      popText(f.x, GROUND - 360, "¡APOYO: LA COMBI ARTÍSTICA DE PARÍS! 🚐🇫🇷", { size: 32, color: "#ffd23b", life: 1.1 });
-      say(f, "¡Allons-y! ¡Ahí pasa mi combi desde Montmartre! 🎪", 1.5);
-    } else if (isMilfs) {
-      SFX.super();
-      popText(f.x, GROUND - 360, "¡APOYO: LAS 2 MILFs DE TINDER! 💕", { size: 34, color: "#ff66b2", life: 1.0 });
-      say(f, "¡Vengan mis reinas de Tinder, denle con todo! 💋", 1.5);
-    } else if (isKangaroo) {
-      SFX.super();
-      popText(f.x, GROUND - 360, "¡APOYO: CANGURO BOXEADOR!", { size: 36, color: "#ff3b4e", life: 1.0 });
-      say(f, "¡VAMOS CANGURO, SÁCALE LA CHUCHA!", 1.4);
-    } else if (isBikeAssist) {
-      SFX.bikeBell();
-      popText(f.x, GROUND - 360, "¡APOYO: BICICLETA GRAVEL #49!", { size: 36, color: "#3ff0ff", life: 1.0 });
-      say(f, "¡PASA LA GRAVEL #49 CON ALFORJAS, CUIDADO!", 1.4);
-    } else {
-      SFX.super();
-      popText(f.x, GROUND - 360, `¡SALE ${def.short}!`, { size: 36, color: "#ffd23b", life: 0.9 });
-    }
+    SFX.super();
+    const label = f.def.assistPartnerLabel || def.short;
+    popText(f.x, GROUND - 360, `¡APOYO: ${label.toUpperCase()}!`, { size: 34, color: def.nameCol || "#ffd23b", life: 1.0 });
+    sayLine(f, "assist", 1.5, { prio: VOICE_PRIO.IMPACT });
     shake(0.2, 7);
     duoGain(f, 18);
   }
@@ -6256,13 +7155,26 @@
     cuecaStep(h.t, prev, h.fatal ? 2.6 : 2.3);
 
     if (h.fatal) {
-      // REMATE BRUTAL: ¡DESCENSO A 110 KM/H / HECHO PEBRE!
-      if (pass(0.2)) {
-        say(w, h.name, 1.8);
-        SFX.bikeBell();
+      // NIMBUSALITY / FATALITY PERSONALIZADA DE LA FICHA EXCEL
+      const fm = w.def?.fatalMove || { name: h.name, kind: "default" };
+      if (pass(0.18)) {
+        if (w.def?.voiceLines?.fatal) {
+          sayLine(w, "fatal", 2.2, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+        } else {
+          say(w, h.name, 1.8, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+        }
+        SFX.max();
+        popText(W / 2, 180, `¡¡NIMBUSALITY: ${fm.name.toUpperCase()}!!`, { size: 42, color: "#ff3b4e", life: 1.8, vy: 0 });
       }
-      if (h.t < 1.8) {
-        if (Math.floor(prev * 12) !== Math.floor(h.t * 12)) {
+      if (h.t < 1.85) {
+        if (fm.kind === "whistle") {
+          l.humF = "dizzy";
+          l.hrot = Math.sin(h.t * 8) * 0.14;
+          if (Math.floor(prev * 5) !== Math.floor(h.t * 5)) tone(1850 + rand(-250, 250), 0.14, "square", 0.12);
+        } else if (fm.kind === "jugglekill") {
+          l.y = Math.abs(Math.sin(h.t * 7)) * 180;
+          l.hrot = h.t * 10;
+        } else if (Math.floor(prev * 11) !== Math.floor(h.t * 11)) {
           SFX.heavy();
           shake(0.14, 12);
           spark(l.x + rand(-40, 40), GROUND - 160 + rand(-50, 40), 115, "big");
@@ -6275,17 +7187,18 @@
         flash = 0.85;
         shake(0.75, 26);
         l.hp = 0;
-        l.hsy = 0.18;
-        l.hsx = 1.65;
+        l.y = 0;
+        l.hsy = fm.kind === "closepanes" ? 1.15 : 0.18;
+        l.hsx = fm.kind === "closepanes" ? 0.18 : 1.65;
         l.hrot = 0;
         h.stampT = 0.001;
-        burst(l.x, GROUND - 120, 45, ["#ff2a2a", "#ffd23b", "#3ff0ff", "#ffffff"], {
+        burst(l.x, GROUND - 120, 48, [w.def?.nameCol || "#ff2a2a", "#ffd23b", "#3ff0ff", "#ffffff"], {
           vx: [-560, 560],
           vy: [-780, -120],
           size: [8, 18],
           life: 1.1,
         });
-        popText(l.x, GROUND - 260, "¡110 KM/H!", { size: 64, color: "#ff2a2a", life: 1.3 });
+        popText(l.x, GROUND - 260, `¡${fm.name.toUpperCase()}!`, { size: 52, color: "#ff2a2a", life: 1.4 });
       }
     } else {
       // HUMILLACIÓN: ¡LA PÁJARA DEL KM 900 CON PELOTÓN DE CICLISTAS Y CUECA!
@@ -6324,13 +7237,63 @@
 
   function drawHumilWorld(h) {
     if (!h) return;
-    const { l, t } = h;
+    const { w, l, t } = h;
+    const fm = w?.def?.fatalMove || { kind: "default" };
     // Reflector de estadio sobre el perdedor
     const sp = ctx.createRadialGradient(l.x, GROUND - 150, 20, l.x, GROUND - 150, 250);
     sp.addColorStop(0, h.fatal ? "rgba(255,60,60,0.42)" : "rgba(255,235,110,0.42)");
     sp.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = sp;
     ctx.fillRect(l.x - 260, GROUND - 420, 520, 440);
+
+    // Visual específico por Fatality de la Ficha Excel (usa PNG opcional si existe, sino Canvas 8-bit)
+    if (h.fatal) {
+      const optIm = fm.sprite && isDrawable(IMG[fm.sprite]) ? IMG[fm.sprite] : null;
+      if (optIm && t > 0.2 && t < 2.6) {
+        const dropY = fm.kind === "zampedri" || fm.kind === "boulder" || fm.kind === "manga" ? lerp(-240, GROUND - 260, clamp((t - 0.3) / 1.5, 0, 1)) : GROUND - 270;
+        ctx.drawImage(optIm, l.x - 135, dropY, 270, 270);
+      } else if (fm.kind === "closepanes") {
+        // Javi: Yo cierro los panes (costados izq y der se cierran aplastando)
+        const closeP = clamp((t - 0.3) / 1.6, 0, 1);
+        const wallW = closeP * (W * 0.48);
+        ctx.fillStyle = "#d9913b";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 8;
+        ctx.fillRect(0, 0, wallW, H);
+        ctx.strokeRect(0, 0, wallW, H);
+        ctx.fillRect(W - wallW, 0, wallW, H);
+        ctx.strokeRect(W - wallW, 0, wallW, H);
+      } else if (fm.kind === "solar") {
+        // Benja: Energía solar (gran sol + paneles)
+        const sunR = 70 + clamp(t * 60, 0, 110);
+        ctx.fillStyle = "#ffe14a";
+        ctx.beginPath();
+        ctx.arc(W / 2, 170, sunR, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fm.kind === "uctartida") {
+        // Pux: LA UC-TÁRTIDA (bloque de hielo gigante sobre el rival)
+        ctx.fillStyle = "rgba(127, 232, 255, 0.55)";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 6;
+        ctx.fillRect(l.x - 110, GROUND - 290, 220, 290);
+        ctx.strokeRect(l.x - 110, GROUND - 290, 220, 290);
+        pixelText("UC ❄️", l.x, GROUND - 150, 40, "#1e3a8a", "center", "#ffffff");
+      } else if (fm.kind === "canguro" && isDrawable(IMG["nekevera-canguro"])) {
+        ctx.drawImage(IMG["nekevera-canguro"], l.x - 120 + Math.sin(t * 20) * 30, GROUND - 230, 220, 220);
+      } else if (fm.kind === "monumental") {
+        // Paputo: El eterno (Estadio Monumental de fondo)
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.fillRect(0, 80, W, 220);
+        pixelText("ESTADIO MONUMENTAL · EL ETERNO ⚪⚫", W / 2, 130, 24, "#ffffff", "center", "#14101f");
+      } else if (fm.kind === "wheelie" && isDrawable(IMG["bike-49-flame"])) {
+        ctx.save();
+        ctx.translate(l.x, GROUND - 120);
+        ctx.rotate(-0.45);
+        ctx.drawImage(IMG["bike-49-flame"], -120, -85, 240, 170);
+        ctx.restore();
+      }
+      return;
+    }
 
     // Pelotón de bicicletas gravel pasando a toda velocidad durante la Humillación/Remate
     const bk = isDrawable(IMG["bike-49-flame"]) ? IMG["bike-49-flame"] : IMG["bike-49"];
@@ -6521,8 +7484,9 @@
 
     // Barras de Vida con daño diferido (lagHp) y parpadeo en peligro
     const bar = (x, hp, lag, flip, f) => {
-      const pct = clamp(hp / MAX_HP, 0, 1);
-      const lpct = clamp(lag / MAX_HP, 0, 1);
+      const mhp = (f && f.maxHp) || MAX_HP;
+      const pct = clamp(hp / mhp, 0, 1);
+      const lpct = clamp(lag / mhp, 0, 1);
       ctx.fillStyle = "#1a1430";
       ctx.fillRect(x - 4, by - 4, bw + 8, bh + 8);
       ctx.fillStyle = "#3a1d2e";
@@ -6954,18 +7918,24 @@
   }
 
   /* ---------------- Estado Global del Juego y Escenas (100% estilo ConchetuFight) ---------------- */
-  const MODES = [
-    "HISTORIA ARCADE",
-    "VERSUS 2 JUGADORES",
-    "VERSUS CPU",
-    "SUPERVIVENCIA",
-    "TORNEO DE LA RUTA",
-    "ENTRENAMIENTO",
-    "FREE FOR ALL (SMASH)",
-    "CONTROLES Y TECLADO",
-    "MANDOS GAMEPAD",
-    "SECRETOS Y LOGROS",
-    "CRÉDITOS",
+  const MODES = {
+    0: "HISTORIA ARCADE",
+    1: "VERSUS 2 JUGADORES",
+    2: "VERSUS CPU",
+    5: "ENTRENAMIENTO",
+    6: "FREE FOR ALL (SMASH)",
+  };
+  const MENU_ITEMS = [
+    { label: "HISTORIA ARCADE", mode: 0 },
+    { label: "VERSUS 2 JUGADORES", mode: 1 },
+    { label: "VERSUS CPU", mode: 2 },
+    { label: "ENTRENAMIENTO", mode: 5 },
+    { label: "FREE FOR ALL (SMASH)", mode: 6 },
+    { label: "🔒 NIMBUS KART (PRÓXIMAMENTE)", locked: true },
+    { label: "CONTROLES Y TECLADO", scene: "controls" },
+    { label: "MANDOS GAMEPAD", scene: "pad" },
+    { label: "SECRETOS Y LOGROS", scene: "secrets" },
+    { label: "CRÉDITOS", scene: "credits" },
   ];
 
   const game = {
@@ -7027,6 +7997,17 @@
       setSlowmo(0.28, 450);
       SFX.ko();
       shake(0.5, 18);
+      if (loser) {
+        VoiceDirector.interruptSpeaker(loser, winner);
+        sayLine(loser, "ko", 2.1, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+      }
+      if (winner && winner.def?.voiceLines?.win) {
+        setTimeout(() => {
+          if (game.scene === "fight" && game.phase === "ko") {
+            sayLine(winner, "win", 2.4, { prio: VOICE_PRIO.CLIMAX });
+          }
+        }, 1250);
+      }
       announce("ann_ko");
     },
   };
@@ -7068,7 +8049,15 @@
       resetCreditsState();
       startCreditsAudio();
     }
-    if (s === "title" || s === "menu" || s === "select" || s === "stage" || s === "ladder") {
+    if (prev === "controls" && s !== "controls") {
+      clearControlsState();
+    }
+    if (s === "controls") {
+      resetControlsState();
+    }
+    if (s === "title") {
+      startMusic("title");
+    } else if (s === "menu" || s === "select" || s === "stage" || s === "ladder" || s === "controls" || s === "pad" || s === "secrets") {
       startMusic("menu");
     }
   }
@@ -7118,7 +8107,9 @@
     game.round = 1;
     startRound();
     setScene("fight");
-    startMusic(k2 === BOSS && !isSmashMode() ? "boss" : "fight");
+    const fightStage = STAGES[game.stageIdx] || STAGES[0];
+    const stageTrack = fightStage && BGM_TRACKS["stage_" + fightStage.key] ? "stage_" + fightStage.key : (k2 === BOSS && !isSmashMode() ? "boss" : "fight");
+    startMusic(stageTrack);
   }
 
   function startRound() {
@@ -7154,12 +8145,42 @@
     texts = [];
     sparks = [];
     camReset();
+    clearSpeech();
     for (const f of game.fighters) f.reset(game.round > 1);
+    assignMatchVoices(game.fighters);
     if (game.mode === 5) {
       game.p1.power = MAX_POWER;
       game.practice = { hits: 0, dmg: 0 };
     }
-    announce(game.round === 1 ? "ann_r1" : game.round === 2 ? "ann_r2" : "ann_rf");
+    if (game.round === 1) {
+      game.introSeq = {
+        stage: "present",
+        order: game.fighters.slice(),
+        step: 0,
+        stepT: 0,
+        spoken: false,
+        cdNum: 3,
+        cdT: 0,
+        cdSpoken: 0,
+      };
+      // Empezar la cámara ya enfocando hacia el primer luchador (Local)
+      if (game.fighters[0]) {
+        const f0 = game.fighters[0];
+        cam.focus = { x: f0.x, y: isSmashMode() ? (f0.y || 0) * 0.9 : 0, z: isSmashMode() ? 1.04 : 1.32, t: 0.3 };
+      }
+    } else {
+      game.introSeq = {
+        stage: "countdown",
+        order: [],
+        step: 0,
+        stepT: 0,
+        spoken: true,
+        cdNum: 3,
+        cdT: 0,
+        cdSpoken: 0,
+      };
+      announce(game.round === 2 ? "ann_r2" : "ann_rf");
+    }
   }
 
   /* ---------------- Escena 1: TÍTULO ARCADE (con los 3 Nuevos Personajes 8-Bit Chilenos) ---------------- */
@@ -7275,69 +8296,113 @@
   }
 
   /* ---------------- Escena 2: MENÚ PRINCIPAL ---------------- */
+  const DIFF_SHORT_NAMES = ["FÁCIL", "NORMAL", "DIFÍCIL", "PESADILLA"];
+
   function sceneMenu(dt) {
     const mBg = STAGE_BGS[1]?.canvas || STAGE_BGS[0]?.canvas;
     if (isDrawable(mBg)) ctx.drawImage(mBg, 0, 0);
     ctx.fillStyle = "rgba(14, 10, 34, 0.78)";
     ctx.fillRect(0, 0, W, H);
 
-    richText("MODO DE JUEGO", W / 2, 68, 56, { color: "#ffd23b" });
+    richText("MODO DE JUEGO", W / 2, 46, 50, { color: "#ffd23b" });
 
-    // Selector de dificultad con Tab / LB-RB
-    const diffLabel = `DIFICULTAD CPU: < ${DIFF[diffIdx].name} > (TAB)`;
-    pixelText(diffLabel, W / 2, 116, 13, DIFF[diffIdx].col);
-    if (jp("Tab")) {
+    // Selector amigable de dificultad CPU (clickeable, ←/→, A/D, TAB o LB/RB)
+    const barW = 640;
+    const barX = W / 2 - barW / 2;
+    const barY = 82;
+    const pillGap = 10;
+    const pillW = (barW - pillGap * 3) / 4;
+    const pillH = 30;
+
+    if (uiLeft()) {
+      diffIdx = (diffIdx + DIFF.length - 1) % DIFF.length;
+      SFX.move();
+    }
+    if (uiRight() || jp("Tab")) {
       diffIdx = (diffIdx + 1) % DIFF.length;
       SFX.move();
     }
 
+    for (let i = 0; i < DIFF.length; i++) {
+      const px = barX + i * (pillW + pillGap);
+      const active = i === diffIdx;
+      const hover = mouseIn(px, barY, pillW, pillH);
+      ctx.save();
+      ctlRoundRect(px, barY, pillW, pillH, 8);
+      ctx.fillStyle = active ? DIFF[i].col : hover ? "rgba(52, 38, 96, 0.95)" : "rgba(24, 18, 52, 0.9)";
+      ctx.fill();
+      ctx.lineWidth = active ? 3 : 1.5;
+      ctx.strokeStyle = active ? "#ffffff" : DIFF[i].col;
+      ctx.stroke();
+      ctx.restore();
+      pixelText(DIFF_SHORT_NAMES[i], px + pillW / 2, barY + pillH / 2 + 1, 10, active ? "#120c24" : DIFF[i].col, "center", null);
+      if (mouse.clicked && hover) {
+        if (diffIdx !== i) {
+          diffIdx = i;
+          SFX.select();
+        }
+      }
+    }
+
+    pixelText(
+      `DIFICULTAD CPU (← → / TAB): ${DIFF[diffIdx].name}`,
+      W / 2,
+      barY + pillH + 16,
+      10,
+      DIFF[diffIdx].col
+    );
+
     if (uiUp()) {
-      game.menuIdx = (game.menuIdx + MODES.length - 1) % MODES.length;
+      game.menuIdx = (game.menuIdx + MENU_ITEMS.length - 1) % MENU_ITEMS.length;
       SFX.move();
     }
     if (uiDown()) {
-      game.menuIdx = (game.menuIdx + 1) % MODES.length;
+      game.menuIdx = (game.menuIdx + 1) % MENU_ITEMS.length;
       SFX.move();
     }
 
-    const startY = 152,
+    const startY = 166,
       rowH = 44;
-    for (let i = 0; i < MODES.length; i++) {
+    for (let i = 0; i < MENU_ITEMS.length; i++) {
+      const item = MENU_ITEMS[i];
       const y = startY + i * rowH;
       const sel = i === game.menuIdx;
+      const isSmash = item.mode === 6;
+      const isLocked = !!item.locked;
       const bx = W / 2 - 290,
         bw = 580,
         bh = 36;
       if (mouseIn(bx, y - bh / 2, bw, bh) && mouse.moved) {
         game.menuIdx = i;
       }
-      ctx.fillStyle = sel ? "#e8384f" : i === 6 ? "rgba(42, 24, 82, 0.92)" : "rgba(28, 20, 56, 0.88)";
-      ctx.strokeStyle = sel ? "#ffd23b" : i === 6 ? "#3ff0ff" : "#3a2d66";
+      ctx.fillStyle = isLocked
+        ? sel ? "rgba(44, 38, 66, 0.9)" : "rgba(22, 18, 38, 0.78)"
+        : sel ? "#e8384f" : isSmash ? "rgba(42, 24, 82, 0.92)" : "rgba(28, 20, 56, 0.88)";
+      ctx.strokeStyle = isLocked
+        ? sel ? "#9c94b8" : "#3a3454"
+        : sel ? "#ffd23b" : isSmash ? "#3ff0ff" : "#3a2d66";
       ctx.lineWidth = sel ? 4 : 2;
       ctx.fillRect(bx, y - bh / 2, bw, bh);
       ctx.strokeRect(bx, y - bh / 2, bw, bh);
-      richText(MODES[i], W / 2, y + 1, sel ? 25 : 21, {
-        color: sel ? "#ffe14a" : i === 6 ? "#3ff0ff" : "#ffffff",
+      richText(item.label, W / 2, y + 1, sel ? 23 : 20, {
+        color: isLocked ? (sel ? "#cfc8e8" : "#7e7699") : sel ? "#ffe14a" : isSmash ? "#3ff0ff" : "#ffffff",
       });
     }
 
-    pixelText("PULSA [+ CREAR LUCHADOR] ARRIBA PARA AUTOMATIZAR PERSONAJES NUEVOS", W / 2, H - 22, 11, "#3ff0ff");
+    pixelText("↑ ↓ O MOUSE: ELEGIR  ·  ← → / TAB: DIFICULTAD CPU  ·  ENTER / A: ENTRAR", W / 2, H - 22, 10, "#9fe3ff");
 
-    if (uiConfirm() || (mouse.clicked && mouseIn(W / 2 - 290, startY - 20, 580, MODES.length * rowH))) {
-      SFX.select();
-      const m = game.menuIdx;
-      if (m <= 6) {
-        game.mode = m;
+    if (uiConfirm() || (mouse.clicked && mouseIn(W / 2 - 290, startY - 22, 580, MENU_ITEMS.length * rowH))) {
+      const item = MENU_ITEMS[game.menuIdx] || MENU_ITEMS[0];
+      if (item.locked) {
+        SFX.back();
+      } else if (item.mode !== undefined) {
+        SFX.select();
+        game.mode = item.mode;
         game.selStep = 0;
         setScene("select");
-      } else if (m === 7) {
-        setScene("controls");
-      } else if (m === 8) {
-        setScene("pad");
-      } else if (m === 9) {
-        setScene("secrets");
-      } else if (m === 10) {
-        setScene("credits");
+      } else if (item.scene) {
+        SFX.select();
+        setScene(item.scene);
       }
     }
     if (uiBack()) {
@@ -7347,13 +8412,11 @@
   }
 
   /* ---------------- Escena 3: SELECCIÓN DE LUCHADOR ESTILO SMASH ---------------- */
-  const SMASH_PLAY_MODES = [0, 1, 2, 3, 4, 5, 6];
+  const SMASH_PLAY_MODES = [0, 1, 2, 5, 6];
   const SMASH_MODE_LABELS = {
     0: "Solo Battle · Historia",
     1: "Versus · 2 Jugadores",
     2: "Solo Battle · VS CPU",
-    3: "Solo Battle · Supervivencia",
-    4: "Solo Battle · Torneo",
     5: "Entrenamiento",
     6: "Free For All · Smash",
   };
@@ -7989,7 +9052,7 @@
       topSubMsg = "PASO 2 · ELIGE AL RIVAL CPU (O ALEATORIO '?')";
       topSubCol = "#ffd23b";
     } else {
-      topSubMsg = bossUnlocked ? "JEFE FINAL DESBLOQUEADO · SIMONE DE PARÍS DISPONIBLE" : "ELIGE A TU LUCHADOR · BOTÓN '+ CREAR LUCHADOR' ARRIBA";
+      topSubMsg = bossUnlocked ? "JEFE FINAL DESBLOQUEADO · SIMONE DE PARÍS DISPONIBLE" : "ELIGE A TU LUCHADOR · GANA LA HISTORIA PARA DESBLOQUEAR A SIMONE";
       topSubCol = bossUnlocked ? "#7dff8a" : "#9aa4bf";
     }
     drawSmashText(topSubMsg, W / 2, 64, W - 80, 12, { color: topSubCol, stroke: "#090a0f", lw: 3 });
@@ -8310,7 +9373,7 @@
         skin: game.skinP2,
         flip: true,
         isRandom: p2IsRand,
-        randomTitle: cpuIsArcade ? "RIVAL DE RUTA" : "ALEATORIO",
+        randomTitle: cpuIsArcade ? "RIVAL DEL ASADO" : "ALEATORIO",
         randomSub: cpuIsArcade ? "ESCALERA ARCADE + JEFE FINAL" : "RIVAL AL AZAR",
         tagText: is2P ? "P2" : "CPU",
         showPadIcon: is2P,
@@ -8780,12 +9843,12 @@
       p2 = game.p2;
     const fighters = game.fighters && game.fighters.length ? game.fighters : [p1, p2].filter(Boolean);
 
-    // Pausa o Lista de Movimientos
-    if (jp("Escape") || (jp("KeyP") && game.phase !== "finish")) {
+    // Pausa (ESC) o Lista de Movimientos (F1) — libera P (Apoyo) y M (Ultra) en combate
+    if (jp("Escape")) {
       game.paused = !game.paused;
       SFX.select();
     }
-    if ((jp("KeyM") && game.phase !== "finish") || jp("F1")) {
+    if (jp("F1")) {
       game.movesReturn = "fight";
       setScene("moves");
       return;
@@ -8803,16 +9866,83 @@
       game.phaseT += dt;
 
       if (game.phase === "intro") {
-        if (game.phaseT < 0.1 && p1.state !== "taunt") {
-          for (const f of fighters) f.startIntro();
-        }
-        if (game.phaseT >= 1.5) {
+        const seq = game.introSeq;
+        const startFightNow = () => {
+          game.introSeq = null;
+          cam.focus = null;
           for (const f of fighters) f.endIntro();
           game.phase = "fight";
           game.phaseT = 0;
+          flash = 0.35;
+          shake(0.28, 12);
           SFX.bell();
-          announce("ann_peleen");
-          popText(W / 2, H / 2 - 40, isSmashMode() ? "¡¡FREE FOR ALL!!" : "¡¡A PELEAR!!", { size: 78, color: "#ffd23b", life: 0.9, vy: 0 });
+          speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
+          popText(W / 2, H / 2 - 40, "¡PELEA CONCHETUMADRE!", { size: 64, color: "#ffd23b", life: 1.15, vy: 0 });
+        };
+
+        if (seq && seq.stage === "present" && seq.order && seq.order.length) {
+          const cur = seq.order[seq.step];
+          const isFfa = seq.order.length > 2;
+          const minDur = isFfa ? 1.4 : 1.7;
+          const maxDur = 8.0;
+
+          if (cur) {
+            cam.focus = { x: cur.x, y: isSmashMode() ? (cur.y || 0) * 0.9 : 0, z: isFfa ? 1.04 : 1.32, t: 0.25 };
+            if (!seq.spoken) {
+              bubbles = [];
+              for (const f of fighters) if (f !== cur) f.endIntro();
+              cur.startIntro();
+              seq.spoken = true;
+            }
+          }
+          seq.stepT += dt;
+
+          // Saltar presentación directo a la cuenta regresiva 3-2-1 solo con Enter o Start tras 0.9s
+          const skipPressed = game.phaseT > 0.9 && (jp("Enter") || (pads.edge[0] && pads.edge[0].start));
+          if (skipPressed) {
+            clearSpeech();
+            bubbles = [];
+            for (const f of fighters) f.endIntro();
+            cam.focus = null;
+            seq.stage = "countdown";
+            seq.cdNum = 3;
+            seq.cdT = 0;
+            seq.cdSpoken = 0;
+          } else if (seq.stepT >= minDur && (!VoiceDirector.isSpeaking(cur) || seq.stepT >= maxDur)) {
+            bubbles = [];
+            seq.step++;
+            seq.stepT = 0;
+            seq.spoken = false;
+            if (seq.step >= seq.order.length) {
+              for (const f of fighters) f.endIntro();
+              cam.focus = null;
+              seq.stage = "countdown";
+              seq.cdNum = 3;
+              seq.cdT = 0;
+              seq.cdSpoken = 0;
+            }
+          }
+        } else if (seq && seq.stage === "countdown") {
+          cam.focus = null;
+          if (seq.cdSpoken !== seq.cdNum) {
+            seq.cdSpoken = seq.cdNum;
+            const numWords = { 3: "¡Tres!", 2: "¡Dos!", 1: "¡Uno!" };
+            tone(seq.cdNum === 1 ? 880 : seq.cdNum === 2 ? 660 : 520, 0.14, "square", 0.22);
+            speakText(numWords[seq.cdNum] || String(seq.cdNum), 0.95, 1.12, true, false, {
+              prio: VOICE_PRIO.CRITICAL,
+              forceInterrupt: true,
+            });
+          }
+          seq.cdT += dt;
+          if (seq.cdT >= 0.72) {
+            seq.cdT = 0;
+            seq.cdNum--;
+            if (seq.cdNum <= 0) {
+              startFightNow();
+            }
+          }
+        } else {
+          startFightNow();
         }
       } else if (game.phase === "fight" || game.phase === "finish") {
         if (game.phase === "fight" && game.mode !== 5) {
@@ -9041,15 +10171,49 @@
     bubbles.forEach((b) => (b.t += dt));
     bubbles = bubbles.filter((b) => b.t < b.life);
 
-    if (isSmashMode()) drawSmashHUD(fighters, game.timer);
-    else drawHUD(p1, p2, game.timer);
+    const isPresenting = game.phase === "intro" && game.introSeq && game.introSeq.stage === "present" && !!game.introSeq.order[game.introSeq.step];
 
-    // Guía inferior rápida de comandos en combate (se oculta si el mando táctil está activo)
-    if (!touch.active) {
+    if (!isPresenting) {
+      if (isSmashMode()) drawSmashHUD(fighters, game.timer);
+      else drawHUD(p1, p2, game.timer);
+    }
+
+    // Overlay cinematográfico de Presentación con Zoom-In (Local -> Visitante) y Cuenta Regresiva 3-2-1
+    if (game.phase === "intro" && game.introSeq) {
+      const seq = game.introSeq;
+      if (isPresenting) {
+        const cur = seq.order[seq.step];
+        const st = cur.def?.styleInfo || STYLE_STATS.balanced;
+        const roleTag = seq.order.length === 2 ? (seq.step === 0 ? "LOCAL (P1)" : "VISITANTE (P2)") : `LUCHADOR ${seq.step + 1} / ${seq.order.length}`;
+        const cardW = 660, cardH = 84;
+        const cardX = W / 2 - cardW / 2;
+        const cardY = H - 134;
+        ctx.save();
+        ctlRoundRect(cardX, cardY, cardW, cardH, 12);
+        ctx.fillStyle = "rgba(12, 8, 28, 0.92)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = cur.def?.nameCol || "#ffd23b";
+        ctx.stroke();
+        pixelText(`PRESENTACIÓN · ${roleTag}`, W / 2, cardY + 15, 9, "#ffd23b");
+        richText(cur.def?.name || cur.def?.short || "LUCHADOR", W / 2, cardY + 42, 26, { color: cur.def?.nameCol || "#ffd23b" });
+        pixelText(`${cur.def?.title || ""}  ·  ESTILO: ${st.label}`, W / 2, cardY + 67, 10, st.col || "#3ff0ff");
+        ctx.restore();
+      } else if (seq.stage === "countdown" && seq.cdNum > 0) {
+        const pulse = 1 + Math.max(0, 1 - seq.cdT * 3.2) * 0.45;
+        const numCol = seq.cdNum === 1 ? "#ff3b4e" : seq.cdNum === 2 ? "#ff9a1f" : "#ffd23b";
+        ctx.save();
+        ctx.translate(W / 2, H / 2 + 12);
+        ctx.scale(pulse, pulse);
+        richText(String(seq.cdNum), 0, 0, 138, { color: numCol, stroke: "#140e29", lw: 12 });
+        ctx.restore();
+      }
+    } else if (!touch.active) {
+      // Guía inferior rápida de comandos en combate (se oculta si el mando táctil está activo)
       pixelText(
         isSmashMode()
-          ? "[WASD/FLECHAS] MOVER + DOBLE SALTO · [F/V/G/B] GOLPES · [R/ESPACIO] PODER · [E/O] APOYO · [M] COMANDOS"
-          : "[F/U] PUÑO · [V/I] FUERTE · [G/J] PATADA · [B/K] BARRIDA · [R/ESPACIO] PODER/SÚPER · [L] ULTRA · [E/O] APOYO · [M] COMANDOS",
+          ? "[WASD] MOVER · [F/V/G/B] GOLPES · [O] PODER · [Q] DASH · [L/R] SÚPER · [M/H] ULTRA · [E/P] APOYO · [F1] COMANDOS"
+          : "[F/V/G/B] GOLPES · [O] PODER · [Q] DASH · [L/R] SÚPER(1B) · [M/H] ULTRA(2B) · [E/P] APOYO · [C] REMATE · [F1] COMANDOS",
         W / 2,
         H - 14,
         9,
@@ -9057,7 +10221,7 @@
       );
     }
 
-    if (game.phase === "intro") {
+    if (game.phase === "intro" && !isPresenting) {
       richText(isSmashMode() ? "¡¡FREE FOR ALL!!" : `RONDA ${game.round}`, W / 2, 175, 64, { color: "#ffd23b" });
     } else if (game.phase === "finish") {
       richText("¡¡ACÁBALO WN!!", W / 2, 160, 56, { color: "#ff2a2a" });
@@ -9194,30 +10358,776 @@
     }
   }
 
+  const controlsUI = {
+    tab: 0, // 0 = EN LA PELEA, 1 = EN LOS MENÚS
+    charIdx: 0,
+    fighter: null,
+    holdBackT: 0,
+    rStickLatch: 0,
+    lastAction: "",
+    lastActionCol: "#ffd23b",
+    lastActionT: 0,
+    flash: {},
+  };
+
+  function clearControlsState() {
+    particles = [];
+    sparks = [];
+    projectiles = [];
+    texts = [];
+    bubbles = [];
+    assists = [];
+  }
+
+  function makeControlsFighter(charKey) {
+    const def = CHARS[charKey] || CHARS.luisluis;
+    const f = new Fighter(def, 0, false);
+    f.x = 1050;
+    f.y = 0;
+    f.facing = 1;
+    f.power = 150;
+    f.assistCd = 0;
+    return f;
+  }
+
+  function resetControlsState() {
+    clearControlsState();
+    const visRoster = ROSTER.filter((rk) => !isCharLocked(rk));
+    const selKey = ROSTER[game.selP1] || "luisluis";
+    const idx = visRoster.indexOf(selKey);
+    controlsUI.charIdx = idx >= 0 ? idx : 0;
+    controlsUI.fighter = makeControlsFighter(visRoster[controlsUI.charIdx] || "luisluis");
+    controlsUI.holdBackT = 0;
+    controlsUI.rStickLatch = 0;
+    controlsUI.lastAction = "";
+    controlsUI.lastActionT = 0;
+    controlsUI.flash = {};
+  }
+
+  function ctlRoundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
   function sceneControls(dt) {
-    ctx.fillStyle = "#120d28";
+    const visRoster = ROSTER.filter((rk) => !isCharLocked(rk));
+    if (!controlsUI.fighter && visRoster.length) {
+      controlsUI.fighter = makeControlsFighter(visRoster[0]);
+    }
+
+    // --- 1. Fondo arcade oscuro estilo referencia ---
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#1c1238");
+    bgGrad.addColorStop(0.5, "#120c26");
+    bgGrad.addColorStop(1, "#0b0718");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
-    richText("CONTROLES ARCADE Y TECLADO DEL GENERADOR", W / 2, 64, 46, { color: "#ffd23b" });
-    const rows = [
-      ["MOVIMIENTO / SALTO / AGACHARSE", "W, A, S, D   ó   FLECHAS ↑ ↓ ← →"],
-      ["PUÑO RÁPIDO / AGARRE", "TECLA F   ó   TECLA U  (BOTÓN [X])"],
-      ["PUÑO FUERTE / GANCHO", "TECLA V   ó   TECLA I  (BOTÓN [Y])"],
-      ["PATADA RÁPIDA", "TECLA G   ó   TECLA J  (BOTÓN [A])"],
-      ["PATADA FUERTE / BARRIDA", "TECLA B   ó   TECLA K  (BOTÓN [B])"],
-      ["PODER ESPECIAL (1 BARRA) / SÚPER (2)", "TECLA R   ó   ESPACIO  (GATILLO [RT])"],
-      ["COMBINACIÓN ULTRA (3 BARRAS)", "TECLA L   ó   [RT] CON 3 BARRAS"],
-      ["APOYO TERCERO (BICICLETA GRAVEL #49)", "TECLA E   ó   TECLA O  (BOTÓN [RB])"],
-      ["REMATE FINAL (¡HECHO PEBRE!)", "↓↓ + V/P EN ¡ACABA CON ÉL!"],
+
+    const glowGrad = ctx.createRadialGradient(420, 360, 40, 420, 360, 460);
+    glowGrad.addColorStop(0, "rgba(118, 66, 210, 0.24)");
+    glowGrad.addColorStop(1, "rgba(12, 8, 24, 0)");
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // --- 2. Título CONTROL y Pestañas EN LA PELEA / EN LOS MENÚS / POR PERSONAJE ---
+    richText("CONTROL", W / 2, 34, 34, { color: "#ffd23b" });
+
+    const tabW = 196, tabH = 34, tabGap = 14;
+    const totalTabsW = tabW * 3 + tabGap * 2;
+    const tabStartX = W / 2 - totalTabsW / 2;
+    const tabY = 60;
+    const tabs = [
+      { x: tabStartX, label: "EN LA PELEA", idx: 0 },
+      { x: tabStartX + tabW + tabGap, label: "EN LOS MENÚS", idx: 1 },
+      { x: tabStartX + (tabW + tabGap) * 2, label: "POR PERSONAJE", idx: 2 },
     ];
-    rows.forEach((r, i) => {
-      const y = 135 + i * 54;
-      ctx.fillStyle = "#1f1842";
-      ctx.fillRect(90, y - 20, W - 180, 42);
-      pixelText(r[0], 115, y, 12, "#ffd23b", "left");
-      pixelText(r[1], W - 115, y, 12, "#3ff0ff", "right");
-    });
-    pixelText("PULSA [ESC] O [ENTER] PARA VOLVER AL MENÚ", W / 2, H - 30, 12, "#ffffff");
-    if (uiBack() || uiConfirm() || (mouse.clicked && game.t > 0.35)) setScene("menu");
+    for (const tb of tabs) {
+      const active = controlsUI.tab === tb.idx;
+      ctx.save();
+      ctlRoundRect(tb.x, tabY, tabW, tabH, 10);
+      ctx.fillStyle = active ? "#ffd23b" : "#181236";
+      ctx.fill();
+      ctx.lineWidth = active ? 3 : 2;
+      ctx.strokeStyle = active ? "#ffffff" : "#4b3d7a";
+      ctx.stroke();
+      ctx.restore();
+      pixelText(tb.label, tb.x + tabW / 2, tabY + tabH / 2 + 1, 10, active ? "#140e29" : "#d9d4f2", "center", null);
+      if (mouse.clicked && mouseIn(tb.x, tabY, tabW, tabH)) {
+        if (controlsUI.tab !== tb.idx) {
+          controlsUI.tab = tb.idx;
+          SFX.move();
+        }
+      }
+    }
+
+    // Cambio de pestaña con TAB, PageUp/PageDown o Stick Derecho
+    const raw0 = pads.raw[0] || {};
+    const edge0 = pads.edge[0] || {};
+    const rax = raw0.rax || 0;
+    let rStickFlip = false;
+    if (Math.abs(rax) > 0.55) {
+      if (!controlsUI.rStickLatch) {
+        controlsUI.rStickLatch = rax > 0 ? 1 : -1;
+        rStickFlip = true;
+      }
+    } else {
+      controlsUI.rStickLatch = 0;
+    }
+    if (jp("Tab") || jp("PageDown") || (rStickFlip && rax > 0)) {
+      controlsUI.tab = (controlsUI.tab + 1) % 3;
+      SFX.move();
+    } else if (jp("PageUp") || (rStickFlip && rax < 0)) {
+      controlsUI.tab = (controlsUI.tab + 2) % 3;
+      SFX.move();
+    }
+
+    // --- 3. Lectura unificada de inputs (Teclado + Mando) ---
+    const ctl = controlState("solo", true);
+    const activeBtns = {
+      lt: !!(raw0.lt || keys.has("q") || ctl.dash),
+      lb: !!(raw0.lb || keys.has("t") || ctl.taunt),
+      rt: !!(raw0.rt || keys.has("r") || keys.has(" ") || keys.has("p") || ctl.special),
+      rb: !!(raw0.rb || keys.has("e") || keys.has("o") || ctl.assist),
+      y: !!(raw0.y || keys.has("v") || keys.has("i") || ctl.hpunch),
+      b: !!(raw0.b || keys.has("b") || keys.has("k") || ctl.hkick),
+      a: !!(raw0.a || keys.has("g") || keys.has("j") || ctl.kick),
+      x: !!(raw0.x || keys.has("f") || keys.has("u") || ctl.punch),
+      start: !!(raw0.start || keys.has("enter")),
+      back: !!(raw0.back || keys.has("escape")),
+      lstick: !!(ctl.left || ctl.right || ctl.upHeld || ctl.down || Math.abs((pads.axes[0] || [0])[0]) > 0.25 || Math.abs((pads.axes[0] || [0, 0])[1]) > 0.25),
+      dpad: !!(raw0.left || raw0.right || raw0.up || raw0.down || keys.has("arrowleft") || keys.has("arrowright") || keys.has("arrowup") || keys.has("arrowdown")),
+    };
+    for (const k in activeBtns) {
+      if (activeBtns[k]) controlsUI.flash[k] = 0.22;
+      else controlsUI.flash[k] = Math.max(0, (controlsUI.flash[k] || 0) - dt);
+    }
+    const isLit = (k) => (controlsUI.flash[k] || 0) > 0;
+
+    // --- 4 y 5. Panel Izquierdo: Ficha por Personaje (Tab 2) o Diagrama del Mando Xbox (Tabs 0 y 1) ---
+    if (controlsUI.tab === 2) {
+      const cf = controlsUI.fighter;
+      const cd = cf ? cf.def : CHARS.luisluis;
+      const st = cd.styleInfo || STYLE_STATS.balanced;
+      const px = 24, py = 114, pw = 798, ph = 516;
+
+      ctx.save();
+      ctlRoundRect(px, py, pw, ph, 14);
+      ctx.fillStyle = "rgba(16, 11, 34, 0.96)";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = cd.nameCol || "#ffd23b";
+      ctx.stroke();
+      ctx.restore();
+
+      // Barra rápida de selección de los 11 personajes
+      const pillGap = 4;
+      const pillW = Math.floor((pw - 24 - pillGap * (visRoster.length - 1)) / Math.max(1, visRoster.length));
+      visRoster.forEach((rk, idx) => {
+        const rx = px + 12 + idx * (pillW + pillGap);
+        const ry = py + 10;
+        const sel = idx === controlsUI.charIdx;
+        const rdef = CHARS[rk];
+        ctx.save();
+        ctlRoundRect(rx, ry, pillW, 24, 6);
+        ctx.fillStyle = sel ? (rdef?.nameCol || "#ffd23b") : "#1e1640";
+        ctx.fill();
+        ctx.strokeStyle = sel ? "#ffffff" : "#4b3d7a";
+        ctx.lineWidth = sel ? 2 : 1;
+        ctx.stroke();
+        ctx.restore();
+        pixelText((rdef?.short || rk).slice(0, 7), rx + pillW / 2, ry + 13, 7, sel ? "#140e29" : "#d9d4f2", "center", null);
+        if (mouse.clicked && mouseIn(rx, ry, pillW, 24) && idx !== controlsUI.charIdx) {
+          controlsUI.charIdx = idx;
+          controlsUI.fighter = makeControlsFighter(rk);
+          clearControlsState();
+          SFX.move();
+        }
+      });
+
+      // Encabezado del personaje (Retrato + Nombre + Subtítulo + Estilo)
+      portrait(cd, px + 16, py + 44, 66, 66, false, 0);
+      richText(cd.name, px + 94, py + 62, cd.name.length > 22 ? 19 : 24, { color: cd.nameCol || "#ffd23b", align: "left", stroke: "#140e29", lw: 4 });
+      pixelText(`${cd.title || ""}  ·  APOYO: ${(cd.assistPartnerLabel || "").toUpperCase()}`, px + 94, py + 86, 9, "#d9d4f2", "left", null);
+      // Badge de estilo
+      ctx.save();
+      ctlRoundRect(px + pw - 156, py + 50, 140, 28, 8);
+      ctx.fillStyle = st.col || "#3ff0ff";
+      ctx.fill();
+      pixelText(`ESTILO: ${st.label}`, px + pw - 86, py + 65, 8, "#140e29", "center", null);
+      ctx.restore();
+      pixelText(`HP ${st.hp} · VEL ${st.speed} · DAÑO x${st.dmgMult}`, px + pw - 16, py + 92, 8, "#b7c4e8", "right", null);
+
+      // Filas de acciones personalizadas con botones + nombre de chiste + descripción
+      const rows = [
+        { btn: "↓↘→+X / O", tag: "PODER (0B)", col: "#3ff0ff", name: cd.special?.name || "Poder", desc: cd.special?.desc || "" },
+        { btn: "↓↙←+A / Q / LT", tag: "DASH", col: "#3bff7a", name: cd.dashMove?.name || "Dash", desc: cd.dashMove?.desc || "" },
+        { btn: "L / R / RT", tag: "SÚPER (1B)", col: "#ffd23b", name: cd.superMove?.name || "Súper", desc: cd.superMove?.desc || "" },
+        { btn: "M / H / ←+RT", tag: "ULTRA (2B)", col: "#ff66ff", name: cd.ultraMove?.name || "Ultra", desc: cd.ultraMove?.desc || "" },
+        { btn: "E / P / RB", tag: "APOYO", col: "#58a8ff", name: `Llama a ${cd.assistPartnerLabel || "Aliado"}`, desc: `"${cd.voiceLines?.assist || ""}"` },
+        { btn: "C / ↓↓+Y", tag: "NIMBUSALITY", col: "#ff3b4e", name: cd.fatalMove?.name || "Remate", desc: cd.fatalMove?.desc || "" },
+        { btn: "T / LB", tag: "BURLA (+PODER)", col: "#ff9a1f", name: "Provocación", desc: `"${cd.voiceLines?.taunt || ""}"` },
+        { btn: "X→X→Y→B · ←+X", tag: "COMBOS BASE", col: "#cbd5e1", name: "Cadena / Gancho (→↓↘+Y) / Agarre", desc: "F/U Puño · V/I Fuerte · G/J Patada · B/K Barrida" },
+      ];
+
+      rows.forEach((rw, i) => {
+        const ry = py + 122 + i * 48;
+        ctx.save();
+        ctlRoundRect(px + 14, ry, pw - 28, 42, 8);
+        ctx.fillStyle = i % 2 === 0 ? "rgba(30, 22, 62, 0.92)" : "rgba(22, 16, 48, 0.92)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(120, 100, 190, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Badge de botones a la izquierda
+        ctlRoundRect(px + 20, ry + 5, 174, 32, 6);
+        ctx.fillStyle = "#120c26";
+        ctx.fill();
+        ctx.strokeStyle = rw.col;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        pixelText(rw.tag, px + 107, ry + 14, 7, rw.col, "center", null);
+        pixelText(rw.btn, px + 107, ry + 28, 8, "#ffffff", "center", null);
+
+        // Nombre del ataque (chiste) + descripción
+        const nameTxt = String(rw.name || "").slice(0, 44);
+        const descTxt = String(rw.desc || "").slice(0, 74);
+        pixelText(nameTxt, px + 206, ry + 15, 10, rw.col, "left", null);
+        pixelText(descTxt, px + 206, ry + 31, 8, "#e2e8f0", "left", null);
+      });
+    } else {
+    // --- 4. Dibujo del Mando Xbox (Centro-Izquierda) ---
+    const cx = 420;
+    const cy = 376;
+
+    // Gatillos superiores LT / RT
+    const drawTrigger = (tx, ty, label, lit, tilt) => {
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(tilt);
+      ctlRoundRect(-28, -18, 56, 32, 8);
+      ctx.fillStyle = lit ? "#ffd23b" : "#dce2ef";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = lit ? "#ffffff" : "#120c24";
+      ctx.stroke();
+      pixelText(label, 0, 0, 10, "#140e29", "center", null);
+      ctx.restore();
+    };
+    drawTrigger(cx - 88, cy - 116, "LT", isLit("lt"), -0.22);
+    drawTrigger(cx + 88, cy - 116, "RT", isLit("rt"), 0.22);
+
+    // Bumpers LB / RB
+    const drawBumper = (bx, by, label, lit, dir) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(bx - 52 * dir, by + 10);
+      ctx.quadraticCurveTo(bx - 12 * dir, by - 16, bx + 48 * dir, by - 10);
+      ctx.lineTo(bx + 44 * dir, by + 10);
+      ctx.quadraticCurveTo(bx - 8 * dir, by + 4, bx - 46 * dir, by + 18);
+      ctx.closePath();
+      ctx.fillStyle = lit ? "#5cf2ff" : "#e9eef8";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = lit ? "#ffffff" : "#120c24";
+      ctx.stroke();
+      pixelText(label, bx + 6 * dir, by - 1, 9, "#140e29", "center", null);
+      ctx.restore();
+    };
+    drawBumper(cx - 84, cy - 84, "LB", isLit("lb"), 1);
+    drawBumper(cx + 84, cy - 84, "RB", isLit("rb"), -1);
+
+    // Cuerpo blanco del mando
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - 72, cy - 82);
+    ctx.quadraticCurveTo(cx, cy - 92, cx + 72, cy - 82);
+    ctx.quadraticCurveTo(cx + 128, cy - 76, cx + 144, cy - 14);
+    ctx.quadraticCurveTo(cx + 162, cy + 72, cx + 132, cy + 114);
+    ctx.quadraticCurveTo(cx + 102, cy + 138, cx + 76, cy + 92);
+    ctx.quadraticCurveTo(cx + 56, cy + 54, cx, cy + 54);
+    ctx.quadraticCurveTo(cx - 56, cy + 54, cx - 76, cy + 92);
+    ctx.quadraticCurveTo(cx - 102, cy + 138, cx - 132, cy + 114);
+    ctx.quadraticCurveTo(cx - 162, cy + 72, cx - 144, cy - 14);
+    ctx.quadraticCurveTo(cx - 128, cy - 76, cx - 72, cy - 82);
+    ctx.closePath();
+    const bodyGrad = ctx.createLinearGradient(cx, cy - 88, cx, cy + 120);
+    bodyGrad.addColorStop(0, "#ffffff");
+    bodyGrad.addColorStop(0.65, "#edf1fa");
+    bodyGrad.addColorStop(1, "#cfd6e6");
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#100b1e";
+    ctx.stroke();
+    ctx.restore();
+
+    // Óvalo central (Back, Logo X, Start)
+    ctx.save();
+    ctlRoundRect(cx - 58, cy - 42, 116, 46, 23);
+    ctx.fillStyle = "#e1e6f2";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#9da6be";
+    ctx.stroke();
+
+    // Botón Back (◄)
+    ctlRoundRect(cx - 46, cy - 26, 20, 14, 7);
+    ctx.fillStyle = isLit("back") ? "#ffd23b" : "#3a3d4d";
+    ctx.fill();
+    ctx.strokeStyle = "#141024";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    pixelText("◀", cx - 36, cy - 19, 7, "#ffffff", "center", null);
+
+    // Botón Start (►)
+    ctlRoundRect(cx + 26, cy - 26, 20, 14, 7);
+    ctx.fillStyle = isLit("start") ? "#ffd23b" : "#3a3d4d";
+    ctx.fill();
+    ctx.strokeStyle = "#141024";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    pixelText("▶", cx + 36, cy - 19, 7, "#ffffff", "center", null);
+
+    // Botón Central X
+    ctx.beginPath();
+    ctx.arc(cx, cy - 19, 17, 0, Math.PI * 2);
+    ctx.fillStyle = "#22b838";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#181424";
+    ctx.stroke();
+    pixelText("X", cx, cy - 18, 12, "#ffffff", "center", null);
+    ctx.restore();
+
+    // Stick Izquierdo (L)
+    const lsx = cx - 90, lsy = cy - 18;
+    const axL = (pads.axes[0] || [0, 0])[0] || (ctl.right ? 1 : ctl.left ? -1 : 0);
+    const ayL = (pads.axes[0] || [0, 0])[1] || (ctl.down ? 1 : ctl.upHeld ? -1 : 0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lsx, lsy, 26, 0, Math.PI * 2);
+    ctx.fillStyle = "#484d5e";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = isLit("lstick") ? "#5cf2ff" : "#141024";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(lsx + clamp(axL, -1, 1) * 9, lsy + clamp(ayL, -1, 1) * 9, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#242733";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#6c7288";
+    ctx.stroke();
+    ctx.restore();
+
+    // Cruceta (+)
+    const dpx = cx - 48, dpy = cy + 44;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(dpx, dpy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = "#d4dae8";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#141024";
+    ctx.stroke();
+    ctx.fillStyle = isLit("dpad") ? "#5cf2ff" : "#3a3e4d";
+    ctx.fillRect(dpx - 6, dpy - 17, 12, 34);
+    ctx.fillRect(dpx - 17, dpy - 6, 34, 12);
+    ctx.strokeStyle = "#141024";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dpx - 6, dpy - 17, 12, 34);
+    ctx.strokeRect(dpx - 17, dpy - 6, 34, 12);
+    ctx.restore();
+
+    // Stick Derecho (R)
+    const rsx = cx + 48, rsy = cy + 44;
+    const axR = raw0.rax || 0;
+    const ayR = raw0.ray || 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(rsx, rsy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = "#484d5e";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = Math.abs(axR) > 0.35 ? "#ffd23b" : "#141024";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rsx + clamp(axR, -1, 1) * 8, rsy + clamp(ayR, -1, 1) * 8, 15, 0, Math.PI * 2);
+    ctx.fillStyle = "#242733";
+    ctx.fill();
+    ctx.restore();
+
+    // Botones A, B, X, Y
+    const faceBtns = [
+      { key: "y", lbl: "Y", x: cx + 92, y: cy - 42, col: "#f5b800", txt: "#140e29" },
+      { key: "b", lbl: "B", x: cx + 118, y: cy - 16, col: "#e02828", txt: "#ffffff" },
+      { key: "a", lbl: "A", x: cx + 92, y: cy + 10, col: "#26b83a", txt: "#ffffff" },
+      { key: "x", lbl: "X", x: cx + 66, y: cy - 16, col: "#2278e8", txt: "#ffffff" },
+    ];
+    for (const fb of faceBtns) {
+      const lit = isLit(fb.key);
+      ctx.save();
+      if (lit) {
+        ctx.shadowColor = fb.col;
+        ctx.shadowBlur = 18;
+      }
+      ctx.beginPath();
+      ctx.arc(fb.x, fb.y, lit ? 16 : 14, 0, Math.PI * 2);
+      ctx.fillStyle = fb.col;
+      ctx.fill();
+      ctx.lineWidth = lit ? 3.5 : 2.5;
+      ctx.strokeStyle = lit ? "#ffffff" : "#141024";
+      ctx.stroke();
+      pixelText(fb.lbl, fb.x, fb.y + 1, 10, fb.txt, "center", null);
+      ctx.restore();
+    }
+
+    // --- 5. Tarjetas de Callouts + Líneas guía ---
+    const drawCallout = (cfg) => {
+      const lit = isLit(cfg.key);
+      const borderCol = lit ? "#5cf2ff" : cfg.border || "#4c3e82";
+      // Línea guía
+      ctx.save();
+      ctx.strokeStyle = lit ? "#5cf2ff" : cfg.lineCol || "#72b8d8";
+      ctx.lineWidth = lit ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(cfg.lx, cfg.ly);
+      if (cfg.mx !== undefined) ctx.lineTo(cfg.mx, cfg.my);
+      ctx.lineTo(cfg.tx, cfg.ty);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cfg.tx, cfg.ty, lit ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? "#ffffff" : cfg.lineCol || "#72b8d8";
+      ctx.fill();
+      ctx.restore();
+
+      // Tarjeta
+      ctx.save();
+      if (lit) {
+        ctx.shadowColor = borderCol;
+        ctx.shadowBlur = 16;
+      }
+      ctlRoundRect(cfg.x, cfg.y, cfg.w, cfg.h, 8);
+      ctx.fillStyle = lit ? "rgba(44, 30, 88, 0.96)" : "rgba(20, 15, 44, 0.92)";
+      ctx.fill();
+      ctx.lineWidth = lit ? 3 : 2;
+      ctx.strokeStyle = borderCol;
+      ctx.stroke();
+      ctx.restore();
+
+      // Badge izquierdo
+      const bx = cfg.x + 22;
+      const by = cfg.y + cfg.h / 2;
+      ctx.save();
+      if (cfg.badgeShape === "circle") {
+        ctx.beginPath();
+        ctx.arc(bx, by, 13, 0, Math.PI * 2);
+        ctx.fillStyle = cfg.badgeCol || "#4b4f63";
+        ctx.fill();
+        ctx.strokeStyle = "#100b1e";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        ctlRoundRect(bx - 16, by - 11, 32, 22, 6);
+        ctx.fillStyle = cfg.badgeCol || "#4b4f63";
+        ctx.fill();
+        ctx.strokeStyle = "#100b1e";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      pixelText(cfg.badge, bx, by + 1, cfg.badge.length > 2 ? 7 : 9, cfg.badgeTxt || "#ffffff", "center", null);
+      ctx.restore();
+
+      // Textos
+      pixelText(cfg.title, cfg.x + 44, cfg.y + (cfg.sub ? 18 : cfg.h / 2 + 1), 10, "#ffffff", "left", null);
+      if (cfg.sub) {
+        pixelText(cfg.sub, cfg.x + 44, cfg.y + 37, 8, "#b7c4e8", "left", null);
+      }
+    };
+
+    const callouts =
+      controlsUI.tab === 0
+        ? [
+            // Izquierda
+            { key: "lt", x: 24, y: 156, w: 222, h: 52, badge: "LT", title: "CARRERA", sub: "TECLADO: Q", lx: 246, ly: 182, tx: cx - 88, ty: cy - 116 },
+            { key: "lb", x: 24, y: 224, w: 222, h: 52, badge: "LB", title: "BURLA", sub: "+PODER · TECLADO: T", lx: 246, ly: 250, tx: cx - 96, ty: cy - 82 },
+            { key: "lstick", x: 24, y: 332, w: 222, h: 52, badge: "L", badgeShape: "circle", title: "MOVERSE", sub: "↑ SALTA · ↓ SE AGACHA", lx: 246, ly: 358, tx: lsx - 12, ty: lsy },
+            { key: "dpad", x: 24, y: 440, w: 222, h: 52, badge: "+", badgeShape: "circle", title: "MOVERSE", sub: "CRUCETA / WASD / FLECHAS", lx: 246, ly: 466, tx: dpx - 14, ty: dpy },
+            // Centro arriba
+            { key: "start", x: 326, y: 122, w: 188, h: 38, badge: "START", title: "PAUSA", lx: 456, ly: 160, tx: cx + 36, ty: cy - 19 },
+            // Derecha
+            { key: "rt", x: 584, y: 156, w: 236, h: 52, badge: "RT", title: "ESPECIAL", sub: "SÚPER · ULTRA (R / ESP)", lx: 584, ly: 182, tx: cx + 88, ty: cy - 116 },
+            { key: "rb", x: 584, y: 222, w: 236, h: 52, badge: "RB", title: "ASISTENCIA", sub: "CADA 8S (TECLADO: E)", lx: 584, ly: 248, tx: cx + 96, ty: cy - 82 },
+            { key: "y", x: 584, y: 290, w: 236, h: 52, badge: "Y", badgeShape: "circle", badgeCol: "#f5b800", badgeTxt: "#140e29", border: "#f5b800", lineCol: "#f5b800", title: "GOLPE FUERTE", sub: "TECLADO: V", lx: 584, ly: 316, tx: cx + 92, ty: cy - 42 },
+            { key: "b", x: 584, y: 356, w: 236, h: 52, badge: "B", badgeShape: "circle", badgeCol: "#e02828", border: "#e02828", lineCol: "#e02828", title: "PATADA FUERTE", sub: "TECLADO: B", lx: 584, ly: 382, tx: cx + 118, ty: cy - 16 },
+            { key: "a", x: 584, y: 422, w: 236, h: 52, badge: "A", badgeShape: "circle", badgeCol: "#26b83a", border: "#26b83a", lineCol: "#26b83a", title: "PATADA", sub: "TECLADO: G", lx: 584, ly: 448, tx: cx + 92, ty: cy + 10 },
+            { key: "x", x: 584, y: 488, w: 236, h: 52, badge: "X", badgeShape: "circle", badgeCol: "#2278e8", border: "#2278e8", lineCol: "#2278e8", title: "GOLPE", sub: "TECLADO: F", lx: 584, ly: 514, mx: cx + 66, my: cy + 36, tx: cx + 66, ty: cy - 16 },
+          ]
+        : [
+            { key: "lstick", x: 24, y: 240, w: 222, h: 52, badge: "L", badgeShape: "circle", title: "NAVEGAR", sub: "ARRIBA · ABAJO · IZQ · DER", lx: 246, ly: 266, tx: lsx - 12, ty: lsy },
+            { key: "dpad", x: 24, y: 380, w: 222, h: 52, badge: "+", badgeShape: "circle", title: "NAVEGAR", sub: "FLECHAS / WASD", lx: 246, ly: 406, tx: dpx - 14, ty: dpy },
+            { key: "lb", x: 24, y: 156, w: 222, h: 52, badge: "LB", title: "PÁGINA ANTERIOR", sub: "TECLADO: TAB", lx: 246, ly: 182, tx: cx - 96, ty: cy - 82 },
+            { key: "start", x: 326, y: 122, w: 188, h: 38, badge: "START", title: "CONFIRMAR / PAUSA", lx: 456, ly: 160, tx: cx + 36, ty: cy - 19 },
+            { key: "rb", x: 584, y: 156, w: 236, h: 52, badge: "RB", title: "PÁGINA SIGUIENTE", sub: "TECLADO: TAB", lx: 584, ly: 182, tx: cx + 96, ty: cy - 82 },
+            { key: "y", x: 584, y: 240, w: 236, h: 52, badge: "Y", badgeShape: "circle", badgeCol: "#f5b800", badgeTxt: "#140e29", border: "#f5b800", lineCol: "#f5b800", title: "MODO / ALEATORIO", sub: "EN SELECCIÓN", lx: 584, ly: 266, tx: cx + 92, ty: cy - 42 },
+            { key: "b", x: 584, y: 320, w: 236, h: 52, badge: "B", badgeShape: "circle", badgeCol: "#e02828", border: "#e02828", lineCol: "#e02828", title: "VOLVER / ATRÁS", sub: "TECLADO: ESC", lx: 584, ly: 346, tx: cx + 118, ty: cy - 16 },
+            { key: "a", x: 584, y: 400, w: 236, h: 52, badge: "A", badgeShape: "circle", badgeCol: "#26b83a", border: "#26b83a", lineCol: "#26b83a", title: "CONFIRMAR", sub: "ENTER / ESPACIO", lx: 584, ly: 426, tx: cx + 92, ty: cy + 10 },
+            { key: "x", x: 584, y: 480, w: 236, h: 52, badge: "X", badgeShape: "circle", badgeCol: "#2278e8", border: "#2278e8", lineCol: "#2278e8", title: "CAMBIAR SKIN", sub: "EN SELECCIÓN", lx: 584, ly: 506, mx: cx + 66, my: cy + 36, tx: cx + 66, ty: cy - 16 },
+          ];
+    callouts.forEach(drawCallout);
+    }
+
+    // --- 6. Arena de Prueba del Jugador en Vivo (Derecha) ---
+    const pvX = 842, pvY = 114, pvW = 414, pvH = 516;
+    ctx.save();
+    ctlRoundRect(pvX, pvY, pvW, pvH, 14);
+    ctx.fillStyle = "#100b22";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#3ff0ff";
+    ctx.stroke();
+    ctx.restore();
+
+    // Encabezado del monitor + selector de personaje
+    const f = controlsUI.fighter;
+    const prevBtn = { x: pvX + 14, y: pvY + 14, w: 36, h: 32 };
+    const nextBtn = { x: pvX + pvW - 50, y: pvY + 14, w: 36, h: 32 };
+    pixelText("PRUEBA DE JUGADOR", pvX + pvW / 2, pvY + 12, 8, "#3ff0ff", "center", null);
+
+    ctx.fillStyle = "#1d1542";
+    ctx.fillRect(prevBtn.x, prevBtn.y + 8, prevBtn.w, prevBtn.h);
+    ctx.fillRect(nextBtn.x, nextBtn.y + 8, nextBtn.w, nextBtn.h);
+    ctx.strokeStyle = "#5cf2ff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(prevBtn.x, prevBtn.y + 8, prevBtn.w, prevBtn.h);
+    ctx.strokeRect(nextBtn.x, nextBtn.y + 8, nextBtn.w, nextBtn.h);
+    pixelText("◀", prevBtn.x + prevBtn.w / 2, prevBtn.y + 25, 11, "#ffd23b", "center", null);
+    pixelText("▶", nextBtn.x + nextBtn.w / 2, nextBtn.y + 25, 11, "#ffd23b", "center", null);
+    pixelText(f ? f.def.name : "LUIS LUIS", pvX + pvW / 2, pvY + 34, 11, "#ffd23b", "center", null);
+
+    if (mouse.clicked && visRoster.length > 1) {
+      if (mouseIn(prevBtn.x, prevBtn.y + 8, prevBtn.w, prevBtn.h)) {
+        controlsUI.charIdx = (controlsUI.charIdx + visRoster.length - 1) % visRoster.length;
+        controlsUI.fighter = makeControlsFighter(visRoster[controlsUI.charIdx]);
+        clearControlsState();
+        SFX.move();
+      } else if (mouseIn(nextBtn.x, nextBtn.y + 8, nextBtn.w, nextBtn.h)) {
+        controlsUI.charIdx = (controlsUI.charIdx + 1) % visRoster.length;
+        controlsUI.fighter = makeControlsFighter(visRoster[controlsUI.charIdx]);
+        clearControlsState();
+        SFX.move();
+      }
+    }
+
+    // Barra de poder y asistencia en vivo
+    if (f) {
+      f.power = clamp(Math.max(f.power, 120) + dt * 14, 0, MAX_POWER);
+      const pPct = clamp(f.power / MAX_POWER, 0, 1);
+      ctx.fillStyle = "#1c1538";
+      ctx.fillRect(pvX + 18, pvY + 62, 230, 12);
+      ctx.fillStyle = f.power >= 300 ? "#ff3b9a" : f.power >= 200 ? "#ffd23b" : "#3ff0ff";
+      ctx.fillRect(pvX + 18, pvY + 62, 230 * pPct, 12);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pvX + 18, pvY + 62, 230, 12);
+      pixelText(`PODER ${Math.floor(f.power / 100)}/3`, pvX + 20, pvY + 84, 8, "#9fe3ff", "left", null);
+      const assistReady = (f.assistCd || 0) <= 0;
+      pixelText(
+        assistReady ? "ASISTENCIA: LISTA" : `ASISTENCIA: ${Math.ceil(f.assistCd)}S`,
+        pvX + pvW - 18,
+        pvY + 74,
+        8,
+        assistReady ? "#3bff7a" : "#ff9f43",
+        "right",
+        null
+      );
+    }
+
+    // Área recortada del escenario en vivo (suelo exacto en GROUND = 622)
+    ctx.save();
+    ctlRoundRect(pvX + 4, pvY + 96, pvW - 8, pvH - 100, 10);
+    ctx.clip();
+
+    // Fondo del mini-escenario
+    const stGrad = ctx.createLinearGradient(0, pvY + 96, 0, pvY + pvH);
+    stGrad.addColorStop(0, "#1c1842");
+    stGrad.addColorStop(0.75, "#2b2058");
+    stGrad.addColorStop(1, "#181332");
+    ctx.fillStyle = stGrad;
+    ctx.fillRect(pvX, pvY + 96, pvW, pvH - 96);
+
+    // Piso en GROUND
+    ctx.fillStyle = "#221a46";
+    ctx.fillRect(pvX, GROUND - 16, pvW, 40);
+    ctx.strokeStyle = "#5cf2ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pvX, GROUND - 16);
+    ctx.lineTo(pvX + pvW, GROUND - 16);
+    ctx.stroke();
+
+    // Detectar etiqueta de última acción
+    const setAct = (txt, col = "#ffd23b") => {
+      controlsUI.lastAction = txt;
+      controlsUI.lastActionCol = col;
+      controlsUI.lastActionT = 1.5;
+    };
+    if (ctl.punch) setAct(ctl.down ? "GOLPE BAJO (X / F)" : "GOLPE (X / F)", "#58a8ff");
+    else if (ctl.hpunch) setAct(ctl.down ? "GANCHO (Y / V)" : "GOLPE FUERTE (Y / V)", "#ffd23b");
+    else if (ctl.kick) setAct(ctl.down ? "PATADA BAJA (A / G)" : "PATADA (A / G)", "#3bff7a");
+    else if (ctl.hkick) setAct(ctl.down ? "BARRIDA (B / B)" : "PATADA FUERTE (B / B)", "#ff4d5e");
+    else if (ctl.powerKey) setAct(`PODER: ${(f?.def?.special?.name || "PODER").toUpperCase()} (O)`, "#3ff0ff");
+    else if (ctl.ultraKey) setAct(`ULTRA: ${(f?.def?.ultraMove?.name || "ULTRA").toUpperCase()} (M / H)`, "#ff66ff");
+    else if (ctl.special) setAct(`SÚPER: ${(f?.def?.superMove?.name || "SÚPER").toUpperCase()} (L / R / RT)`, "#ffd23b");
+    else if (ctl.assist) setAct(`APOYO: ${(f?.def?.assistPartnerLabel || "ALIADO").toUpperCase()} (E / P / RB)`, "#3ff0ff");
+    else if (ctl.taunt) setAct("BURLA +PODER (LB / T)", "#5cf2ff");
+    else if (ctl.dash) setAct(`DASH: ${(f?.def?.dashMove?.name || "DASH").toUpperCase()} (Q / LT)`, "#3bff7a");
+    else if (ctl.up) setAct("SALTO (↑ / W)", "#ffffff");
+    else if (ctl.down && f && !f.airborne) setAct("AGACHARSE (↓ / S)", "#b7c4e8");
+    else if ((ctl.left || ctl.right) && f && !f.airborne && f.state === "walk") setAct("CAMINAR (← → / A D)", "#b7c4e8");
+
+    // Actualizar y dibujar al luchador dentro de los límites de la vista previa
+    if (f) {
+      const prevLeft = LEFT, prevRight = RIGHT, prevPhase = game.phase, prevMode = game.mode, prevBonus = game.bonus;
+      try {
+        LEFT = pvX + 46;
+        RIGHT = pvX + pvW - 46;
+        game.phase = "fight";
+        game.mode = 0;
+        game.bonus = false;
+
+        // Permitir girar libremente hacia donde camina en la vista previa
+        if (FREE.includes(f.state) && !f.airborne) {
+          if (ctl.left && !ctl.right) f.facing = -1;
+          else if (ctl.right && !ctl.left) f.facing = 1;
+        }
+        const dummyOpp = {
+          x: f.facing > 0 ? RIGHT - 20 : LEFT + 20,
+          y: 0,
+          hp: 100,
+          state: "idle",
+          def: CHARS.benja,
+          takeHit() {},
+        };
+        if (f.power < MAX_POWER) f.power = Math.min(MAX_POWER, f.power + dt * 55);
+        f.update(dt, ctl.assist || ctl.special || ctl.ultraKey || ctl.dash ? dummyOpp : null, ctl);
+        updateAssists(dt);
+        updateProjectiles(dt, [f]);
+      } finally {
+        LEFT = prevLeft;
+        RIGHT = prevRight;
+        game.phase = prevPhase;
+        game.mode = prevMode;
+        game.bonus = prevBonus;
+      }
+
+      // Sombra en el suelo
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(f.x, GROUND + 4, Math.max(22, 46 - f.y * 0.12), 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawAssists();
+      f.draw();
+      drawProjectiles();
+      drawSparks(dt);
+
+      for (const pt of particles) {
+        pt.t += dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += pt.g * dt;
+        ctx.fillStyle = pt.c;
+        ctx.fillRect(pt.x - pt.s / 2, pt.y - pt.s / 2, pt.s, pt.s);
+      }
+      particles = particles.filter((pt) => pt.t < pt.life);
+
+      drawBubbles();
+      drawTexts();
+      texts.forEach((t) => {
+        t.t += dt;
+        t.y += t.vy * dt;
+      });
+      texts = texts.filter((t) => t.t < t.life);
+      bubbles.forEach((b) => (b.t += dt));
+      bubbles = bubbles.filter((b) => b.t < b.life);
+    }
+
+    // Banner de acción reciente en la arena
+    if (controlsUI.lastActionT > 0) {
+      controlsUI.lastActionT = Math.max(0, controlsUI.lastActionT - dt);
+      ctx.save();
+      ctx.globalAlpha = clamp(controlsUI.lastActionT * 2, 0, 1);
+      ctlRoundRect(pvX + 24, pvY + 108, pvW - 48, 30, 8);
+      ctx.fillStyle = "rgba(12, 8, 28, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = controlsUI.lastActionCol;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      pixelText(controlsUI.lastAction, pvX + pvW / 2, pvY + 124, 9, controlsUI.lastActionCol, "center", null);
+      ctx.restore();
+    } else {
+      pixelText("APRIETA UN BOTÓN PARA PROBARLO", pvX + pvW / 2, pvY + 124, 8, "rgba(255,255,255,0.55)", "center", null);
+    }
+    ctx.restore();
+
+    // --- 7. Pie de página (Estado del mando + Mantén B o ESC: Volver) ---
+    const pad0 = pads[0];
+    if (pad0 && pad0.connected) {
+      pixelText(`MANDO CONECTADO: ${(pad0.name || "CONTROL").slice(0, 38)}`, 420, H - 56, 10, "#3bff7a");
+    } else {
+      pixelText("CONECTA TU CONTROL Y APRIETA CUALQUIER BOTÓN", 420, H - 56, 10, "#ffd23b");
+    }
+
+    // Mantener B en mando (0.55s) o pulsar ESC para volver
+    if (raw0.b) {
+      controlsUI.holdBackT += dt;
+    } else {
+      controlsUI.holdBackT = Math.max(0, controlsUI.holdBackT - dt * 3);
+    }
+    const holdPct = clamp(controlsUI.holdBackT / 0.55, 0, 1);
+
+    pixelText("TAB O STICK DERECHO: CAMBIAR PÁGINA  ·  MANTÉN (B) O [ESC]: VOLVER", 420, H - 24, 9, "#e888ff");
+    if (holdPct > 0.02) {
+      ctx.fillStyle = "#261a44";
+      ctx.fillRect(420 - 110, H - 12, 220, 6);
+      ctx.fillStyle = "#ff3b4e";
+      ctx.fillRect(420 - 110, H - 12, 220 * holdPct, 6);
+    }
+
+    // Botón Volver clickeable
+    const backBtn = { x: pvX + pvW - 140, y: H - 46, w: 140, h: 32 };
+    ctx.save();
+    ctlRoundRect(backBtn.x, backBtn.y, backBtn.w, backBtn.h, 8);
+    ctx.fillStyle = "#3b1628";
+    ctx.fill();
+    ctx.strokeStyle = "#ff3b4e";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    pixelText("◀ VOLVER", backBtn.x + backBtn.w / 2, backBtn.y + 17, 9, "#ffffff", "center", null);
+    ctx.restore();
+
+    if (
+      uiBack() ||
+      holdPct >= 1 ||
+      (mouse.clicked && game.t > 0.25 && mouseIn(backBtn.x, backBtn.y, backBtn.w, backBtn.h))
+    ) {
+      SFX.back();
+      setScene("menu");
+    }
   }
 
   function scenePad(dt) {
@@ -9368,16 +11278,17 @@
   function sceneSecrets(dt) {
     ctx.fillStyle = "#140e2c";
     ctx.fillRect(0, 0, W, H);
-    richText("SECRETOS Y AUTOMATIZACIÓN DE PERSONAJES", W / 2, 68, 46, { color: "#ffd23b" });
+    richText("SECRETOS Y TRUCOS DE LA MOCHA", W / 2, 68, 46, { color: "#ffd23b" });
     const tips = [
-      "1. LUIS LUIS #49 INVOCA SU BICICLETA GRAVEL CON ALFORJAS PULSANDO [E] O [O] ([RB]).",
-      "2. CON 3 BARRAS LLENAS, PULSA [L] O [R] PARA EL ULTRA COMBO: ¡PARÍS-BREST-PARÍS 1200K!",
-      "3. EN '¡ACABA CON ÉL!', PULSA ↓↓ + [R] PARA HUMILLACIÓN CON CUECA O ↓↓ + [V/P] PARA ¡HECHO PEBRE!",
-      "4. PULSA EL BOTÓN '+ CREAR LUCHADOR' EN LA BARRA SUPERIOR PARA SUBIR CUALQUIER FOTO Y GENERARLO.",
-      "5. O EJECUTA 'node auto_generar_personajes.js' PARA IMPORTAR TODA LA CARPETA 'Referencias Personajes'.",
+      "1. JEFE SECRETO: GANA LA HISTORIA ARCADE PARA DESBLOQUEAR A SIMONE DE PARÍS.",
+      "2. COMBO BREAKER: PULSA [R] O [RT] CON 1 BARRA MIENTRAS RECIBES UN COMBO DE 2+ GOLPES.",
+      "3. PODERES: [R]/[RT] (1 BARRA ESPECIAL), ATRÁS+[R] (2 BARRAS SÚPER), 3 BARRAS (ULTRA).",
+      "4. COMANDOS CLÁSICOS: ↓↘→ + GOLPE LANZA PROYECTIL · →↓↘ + GOLPE SACA GANCHO ANTIAÉREO.",
+      "5. EN '¡ACABA CON ÉL!', PULSA ↓↓ + [R] PARA HUMILLACIÓN O ↓↓ + [V/B] PARA ¡HECHO PEBRE!",
+      "6. BURLA [T]/[LB] SUBE TU BARRA DE PODER · ASISTENCIA [E]/[RB] LLAMA AL COMPAÑERO.",
     ];
     tips.forEach((t, i) => {
-      pixelText(t, W / 2, 185 + i * 74, 12, i % 2 === 0 ? "#ffe14a" : "#3ff0ff");
+      pixelText(t, W / 2, 165 + i * 74, 11, i % 2 === 0 ? "#ffe14a" : "#3ff0ff");
     });
     pixelText("PULSA [ESC] O [ENTER] PARA VOLVER AL MENÚ", W / 2, H - 34, 12, "#ffffff");
     if (uiBack() || uiConfirm() || (mouse.clicked && game.t > 0.35)) setScene("menu");
@@ -9657,7 +11568,7 @@
       text: "Diez años en Francia haciendo malabares en combi, comiendo caracoles y tirando baguettes... pa' terminar peleando a combos afuera de La Líquidos por la última piscola.",
     },
     { type: "gap", h: 16 },
-    { type: "section", text: "🗺️ RUTA HISTÓRICA DEL CARRETE (6 ESCENARIOS) 🗺️", color: "#3ff0ff" },
+    { type: "section", text: "🗺️ ESCENARIOS OFICIALES DEL CARRETE (6) 🗺️", color: "#3ff0ff" },
     {
       type: "body",
       color: "#d9f4ff",
@@ -10251,87 +12162,6 @@
     }
   }
 
-  /* ---------------- Integración con el Modal '+ CREAR LUCHADOR' en /jugar/index.html ---------------- */
-  let pendingPhotoData = null;
-  const photoInput = document.getElementById("cfPhoto");
-  if (photoInput) {
-    photoInput.addEventListener("change", (ev) => {
-      const file = ev.target.files && ev.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        pendingPhotoData = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  window.openCreatorModal = function () {
-    const m = document.getElementById("creatorModal");
-    if (m) m.classList.add("open");
-  };
-  window.closeCreatorModal = function () {
-    const m = document.getElementById("creatorModal");
-    if (m) m.classList.remove("open");
-  };
-
-  document.getElementById("btnOpenCreator")?.addEventListener("click", window.openCreatorModal);
-  document.getElementById("btnCloseCreator")?.addEventListener("click", window.closeCreatorModal);
-  document.getElementById("btnRandomCreator")?.addEventListener("click", () => {
-    const names = ["EL PANCHO #10", "EL GUATÓN DEL ASADO", "EL MATI (5 MINUTOS)", "DON PISCOLA #08", "EL TRYHARD DEL PLAY"];
-    const quotes = ["¡Cabros vine un ratito no más!", "¡Te gané con el control malo!", "¡Pásenme otra chela helada!", "¡Si no está en Strava no pasó!"];
-    const specials = ["¡CHORIPÁN HIRVIENDO!", "¡AUDIO DE WHATSAPP 7 MIN!", "¡PISCOLA DE 3 DEDOS!", "¡CONTROL GENÉRICO!"];
-    const supers = ["¡EXCUSA DE ME QUEDÉ DORMIDO!", "¡CARNE ARREBATADA!", "¡PANTALLAZO DEL GRUPO!"];
-    const ultras = ["¡BULLYING COLECTIVO 2010!", "¡APAGÓN DE TELE EN EL SILLÓN!", "¡DESCONECTÓ EL CABLE DE LA TELE!"];
-    const assists = ["LATA DE CRISTAL TIBIA", "COMPADRE QUE LLEGA TARDE", "BICICLETA GRAVEL #49", "PERRO DEL ASADO"];
-    const fatals = ["HUMILLACIÓN: DIBUJADO CON SHARPIE", "HUMILLACIÓN: DEJADO EN VISTO", "HUMILLACIÓN: PAGÓ LA CUOTA DOBLE"];
-    const rnd = (arr) => arr[Math.floor(Math.random() * arr.length)];
-    if (document.getElementById("cfName")) document.getElementById("cfName").value = rnd(names);
-    if (document.getElementById("cfQuote")) document.getElementById("cfQuote").value = rnd(quotes);
-    if (document.getElementById("cfSpecial")) document.getElementById("cfSpecial").value = rnd(specials);
-    if (document.getElementById("cfSuper")) document.getElementById("cfSuper").value = rnd(supers);
-    if (document.getElementById("cfUltra")) document.getElementById("cfUltra").value = rnd(ultras);
-    if (document.getElementById("cfAssist")) document.getElementById("cfAssist").value = rnd(assists);
-    if (document.getElementById("cfFatal")) document.getElementById("cfFatal").value = rnd(fatals);
-  });
-
-  const creatorForm = document.getElementById("jugarCreatorForm");
-  if (creatorForm) {
-    creatorForm.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const name = document.getElementById("cfName")?.value?.trim() || "NUEVO AMIGO";
-      const custom = {
-        id: "custom_" + Date.now(),
-        name,
-        short: name.slice(0, 12),
-        title: document.getElementById("cfTitle")?.value?.trim() || "EL TERROR DEL ASADO",
-        badgeNum: document.getElementById("cfBadge")?.value?.trim() || "10",
-        style: document.getElementById("cfStyle")?.value || "brawler",
-        color1: document.getElementById("cfColor1")?.value || "#1e56d9",
-        color2: document.getElementById("cfColor2")?.value || "#ffd23b",
-        specialName: document.getElementById("cfSpecial")?.value || "¡CHORIPÁN VOLADOR!",
-        superName: document.getElementById("cfSuper")?.value || "¡MONÓLOGO DE CARRETE!",
-        ultraName: document.getElementById("cfUltra")?.value || "¡ULTRA COMBO DE CUMBRE!",
-        assistName: document.getElementById("cfAssist")?.value || "BICICLETA DE APOYO",
-        fatalName: document.getElementById("cfFatal")?.value || "REMATE DE 110 KM/H (¡HECHO PEBRE!)",
-        quote: document.getElementById("cfQuote")?.value || "¡NADIE ME SUELTA LA RUEDA!",
-        photoDataUrl: pendingPhotoData,
-      };
-      try {
-        const prev = JSON.parse(localStorage.getItem("nimbus_custom_fighters") || "[]");
-        prev.push(custom);
-        localStorage.setItem("nimbus_custom_fighters", JSON.stringify(prev));
-      } catch (e) {}
-      const newKey = registerCustomFighter(custom);
-      window.closeCreatorModal();
-      if (newKey) {
-        game.selP1 = ROSTER.indexOf(newKey);
-        setScene("select");
-        SFX.coin();
-      }
-    });
-  }
-
   /* ---------------- Bucle Principal requestAnimationFrame (60 FPS) ---------------- */
   let consecutiveFrameErrors = 0;
   let lastTime = performance.now();
@@ -10347,6 +12177,11 @@
           creditsAudio.pause();
         } catch (_) {}
       }
+      if (bgmActiveAudio && !bgmActiveAudio.paused) {
+        try {
+          bgmActiveAudio.pause();
+        } catch (_) {}
+      }
     } else {
       lastTime = performance.now();
       if (actx && !muted) {
@@ -10358,6 +12193,8 @@
         creditsAudio.play().catch(() => {
           creditsAudioNeedsGesture = true;
         });
+      } else if (game.scene !== "credits" && !muted && bgmActiveAudio) {
+        ensureBgmPlaying();
       }
     }
   });
@@ -10522,5 +12359,6 @@
       audioState: actx ? actx.state : "uninit",
     }),
   };
+  startMusic("title");
   requestAnimationFrame(loop);
 })();

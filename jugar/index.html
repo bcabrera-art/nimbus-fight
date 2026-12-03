@@ -481,67 +481,6 @@
       .fontload span:nth-child(2) {
         font-family: "Lilita One";
       }
-      /* Modal HTML overlay para el Creador Automático de Personajes dentro de /jugar/ */
-      #creatorModal {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        background: rgba(12, 7, 22, 0.88);
-        display: none;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-      }
-      #creatorModal.open {
-        display: flex;
-      }
-      .creator-box {
-        width: min(860px, 96vw);
-        max-height: 92vh;
-        overflow-y: auto;
-        background: #fffbec;
-        color: #17143a;
-        border: 4px solid #17143a;
-        box-shadow: 8px 8px 0 #17143a;
-        padding: 20px;
-        font-family: "Chakra Petch", sans-serif;
-      }
-      .creator-box h2 {
-        font-family: "Press Start 2P", monospace;
-        font-size: 16px;
-        margin: 0 0 12px;
-        color: #e8384f;
-        text-shadow: 2px 2px 0 #17143a;
-      }
-      .creator-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 12px;
-      }
-      .creator-field label {
-        display: block;
-        font-family: "Press Start 2P", monospace;
-        font-size: 9px;
-        margin-bottom: 5px;
-        color: #14207a;
-      }
-      .creator-field input,
-      .creator-field select {
-        width: 100%;
-        padding: 8px 10px;
-        border: 3px solid #17143a;
-        background: #ffffff;
-        font-family: "Chakra Petch", sans-serif;
-        font-weight: 700;
-        font-size: 14px;
-      }
-      .creator-actions {
-        margin-top: 16px;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        justify-content: space-between;
-      }
     </style>
   </head>
   <body>
@@ -551,7 +490,6 @@
       <div class="portal-extra" id="portalExtra">
         <a class="portal-pill" href="../index.html">◀ PORTAL NIMBUS</a>
         <a class="portal-pill" href="../editor_escenarios.html" style="background:#ffd23b;color:#17143a;">🏛️ ESTUDIO ESCENARIOS</a>
-        <button class="portal-pill secondary" id="btnOpenCreator" type="button">+ CREAR LUCHADOR</button>
       </div>
       <button class="portal-pill pad-toggle" id="btnTouchPad" type="button" aria-pressed="false">🎮 MANDO: OFF</button>
       <button class="portal-pill" id="btnSoundToggle" type="button" aria-label="Silenciar o activar sonido">🔊</button>
@@ -624,83 +562,7 @@
       </div>
     </div>
 
-    <!-- Creador Automático de Personajes integrado en /jugar/ -->
-    <div id="creatorModal" role="dialog" aria-modal="true" aria-label="Creador Automático de Personajes Nimbus">
-      <div class="creator-box">
-        <h2>⚡ FÁBRICA AUTOMÁTICA DE PERSONAJES NIMBUS</h2>
-        <p style="margin: 0 0 14px; font-weight: 600; font-size: 14px">
-          Sube una foto de <code>Referencias Personajes</code> o escribe sus datos: el motor genera su sprite arcade,
-          <strong>Poder (1 Barra)</strong>, <strong>Superpoder (2 Barras)</strong>, <strong>Combinación Ultra (3 Barras)</strong>,
-          <strong>Apoyo/Asistencia (E / RB)</strong>, <strong>Humillación</strong> y <strong>Ataque Final (¡Hecho Pebre!)</strong>.
-        </p>
-        <form id="jugarCreatorForm">
-          <div class="creator-grid">
-            <div class="creator-field">
-              <label>NOMBRE DEL LUCHADOR</label>
-              <input type="text" id="cfName" placeholder="Ej: Pedro Pedal #88" required />
-            </div>
-            <div class="creator-field">
-              <label>APODO / TÍTULO</label>
-              <input type="text" id="cfTitle" placeholder="Ej: El Escalador de Farellones" />
-            </div>
-            <div class="creator-field">
-              <label>FOTO DE REFERENCIA (OPCIONAL)</label>
-              <input type="file" id="cfPhoto" accept="image/*" />
-            </div>
-            <div class="creator-field">
-              <label>ROL EN EL GRUPO</label>
-              <select id="cfStyle">
-                <option value="cyclist">El Amigo Lycra (#49 Style)</option>
-                <option value="brawler">El Parrillero / Combate Living</option>
-                <option value="wind">El Fantasma (Llega en 5 min)</option>
-                <option value="grappler">Don Cuota / Cobrador del Asado</option>
-              </select>
-            </div>
-            <div class="creator-field">
-              <label>COLOR PRINCIPAL (ROPA / POLERA)</label>
-              <input type="color" id="cfColor1" value="#1e56d9" />
-            </div>
-            <div class="creator-field">
-              <label>COLOR SECUNDARIO / AURA</label>
-              <input type="color" id="cfColor2" value="#ffd23b" />
-            </div>
-            <div class="creator-field">
-              <label>PODER ESPECIAL (1 BARRA)</label>
-              <input type="text" id="cfSpecial" placeholder="Ej: Choripán Hirviendo Volador" />
-            </div>
-            <div class="creator-field">
-              <label>SUPERPODER (2 BARRAS)</label>
-              <input type="text" id="cfSuper" placeholder="Ej: El Monólogo de Carrete" />
-            </div>
-            <div class="creator-field">
-              <label>COMBINACIÓN ULTRA (3 BARRAS)</label>
-              <input type="text" id="cfUltra" placeholder="Ej: ULTRA: BULLYING COLECTIVO 2010" />
-            </div>
-            <div class="creator-field">
-              <label>APOYO / TERCERO (TECLA E / RB)</label>
-              <input type="text" id="cfAssist" placeholder="Ej: Lata de Cerveza Tibia / Bici #49" />
-            </div>
-            <div class="creator-field">
-              <label>HUMILLACIÓN FINAL (FATALIDAD)</label>
-              <input type="text" id="cfFatal" placeholder="Ej: HUMILLACIÓN: DIBUJADO CON SHARPIE" />
-            </div>
-            <div class="creator-field">
-              <label>FRASE / TALLA TÍPICA (GLOBO)</label>
-              <input type="text" id="cfQuote" placeholder="Ej: ¡Cabros, vine un ratito no más!" />
-            </div>
-          </div>
-          <div class="creator-actions">
-            <button type="button" class="portal-pill accent" id="btnCloseCreator">CERRAR (ESC)</button>
-            <div style="display: flex; gap: 8px">
-              <button type="button" class="portal-pill secondary" id="btnRandomCreator">🎲 AUTO-RELLENAR</button>
-              <button type="submit" class="portal-pill">⚡ GENERAR Y PELEAR AHORA</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-
     <script src="../js/characters.js"></script>
-    <script src="game.js"></script>
+    <script src="game.js?v=ficha5"></script>
   </body>
 </html>
