@@ -603,6 +603,10 @@
     benja: { kartWidth: 8 },
     rodri: { kartWidth: 8 },
     javi: { kartWidth: 8 },
+    paputo: { kartWidth: 8 },
+    nekevera: { kartWidth: 8 },
+    simone: { kartWidth: 8 },
+    luisluis: { ppt: 6.1 }, // anda en bici de ruta: misma escala que los karts, misma velocidad
   };
   const ART_CACHE = {};
   // ángulo 0..8 (pasos de 22.5°: espalda -> perfil derecho -> frente) -> imagen
@@ -620,7 +624,7 @@
       im.onload = () => {
         imgs[n] = im;
         if (--left === 0) {
-          const ppt = imgs.back.width / spec.kartWidth;
+          const ppt = spec.ppt || imgs.back.width / spec.kartWidth;
           const frames = [];
           for (let fi = 0; fi < NFRAMES; fi++) {
             const mirror = fi > NFRAMES / 2;
