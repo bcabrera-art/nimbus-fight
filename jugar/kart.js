@@ -709,6 +709,10 @@
       const spr = landmarkSprite(L);
       const off = Wd * 0.5 + 14 + L.off;
       T.objects.push({
+        // los carteles son planos reales en el mundo: miran a los karts que vienen, girados hacia la pista
+        face: L.kind === "sign" ? a + Math.PI - side * 0.55 : undefined,
+        // los edificios-hito son cajas con fachada mirando a la pista
+        bldg: L.kind !== "sign" ? { face: Math.atan2(-ny * side, -nx * side), depth: { school: 34, liquidos: 18, overpass: 12, plaza: 8 }[L.kind] || 12 } : undefined,
         x: T.cx[bi] + nx * side * off,
         y: T.cy[bi] + ny * side * off,
         kind: spr,
@@ -2014,6 +2018,50 @@
       px(q, "#fff", 7, 8, 2, 2);
       px(q, "#fff", 7, 11, 2, 2);
     });
+    // caras del cubo 3D: vidrio violeta con borde dorado y "?" grande
+    ITEM_SPR.boxFace = tileCanvas(16, 16, (q) => {
+      for (let y = 0; y < 16; y++) {
+        q.fillStyle = rgbStr([lerp(196, 112, y / 15), lerp(120, 60, y / 15), 255]);
+        q.fillRect(0, y, 16, 1);
+      }
+      q.fillStyle = "rgba(255,255,255,0.35)";
+      q.fillRect(2, 2, 3, 6);
+      q.fillStyle = "#ffd23b";
+      q.fillRect(0, 0, 16, 1);
+      q.fillRect(0, 15, 16, 1);
+      q.fillRect(0, 0, 1, 16);
+      q.fillRect(15, 0, 1, 16);
+      q.fillStyle = "#b5801a";
+      q.fillRect(0, 15, 16, 1);
+      q.fillStyle = "#2a0f66";
+      for (const [x, y, w, h] of [[6, 4, 4, 1], [5, 5, 2, 1], [9, 5, 2, 2], [8, 7, 2, 1], [7, 8, 2, 2], [7, 11, 2, 2]]) q.fillRect(x + 1, y + 1, w, h);
+      q.fillStyle = "#ffffff";
+      for (const [x, y, w, h] of [[6, 4, 4, 1], [5, 5, 2, 1], [9, 5, 2, 2], [8, 7, 2, 1], [7, 8, 2, 2], [7, 11, 2, 2]]) q.fillRect(x, y, w, h);
+    });
+    ITEM_SPR.boxTop = tileCanvas(16, 16, (q) => {
+      q.fillStyle = "#d9a8ff";
+      q.fillRect(0, 0, 16, 16);
+      q.fillStyle = "#c48bff";
+      q.fillRect(3, 3, 10, 10);
+      q.fillStyle = "#ffe14a";
+      q.fillRect(0, 0, 16, 1);
+      q.fillRect(0, 0, 1, 16);
+      q.fillRect(15, 0, 1, 16);
+      q.fillRect(0, 15, 16, 1);
+    });
+    ITEM_SPR.banner = tileCanvas(96, 16, (q) => {
+      for (let y = 0; y < 16; y += 4) for (let x = 0; x < 96; x += 4) {
+        q.fillStyle = ((x + y) / 4) & 1 ? "#141018" : "#f4f4f4";
+        q.fillRect(x, y, 4, 4);
+      }
+      q.fillStyle = "#e0303a";
+      q.fillRect(22, 2, 52, 12);
+      q.fillStyle = "#ffffff";
+      q.font = "8px 'Press Start 2P', monospace";
+      q.textAlign = "center";
+      q.textBaseline = "middle";
+      q.fillText("NIMBUS", 48, 9);
+    });
     ITEM_SPR.nube = mk((q) => {
       q.fillStyle = "#f4f8ff";
       for (const [x, y, r] of [[5, 8, 3.5], [9, 6, 4], [12, 9, 3], [8, 10, 3.5]]) {
@@ -2308,6 +2356,250 @@
     K.items = K.items.filter((it) => !it.dead);
   }
 
+  /* ---------- objetos con volumen (polígonos proyectados, no sprites planos) ---------- */
+  // punto del mundo (x, y) a altura h -> pantalla (coordenadas lógicas)
+  function projH(V, vy, x, y, h) {
+    const p = project(V, x, y);
+    if (!p) return null;
+    return { x: p.sx, y: vy + p.sy - h * p.s, s: p.s, z: p.z };
+  }
+  // aplica una transformación afín que lleva (0,0)->p0, (w,0)->p1, (0,h)->p3
+  function affine(p0, p1, p3, w, h) {
+    lctx.setTransform((RS * (p1.x - p0.x)) / w, (RS * (p1.y - p0.y)) / w, (RS * (p3.x - p0.x)) / h, (RS * (p3.y - p0.y)) / h, RS * p0.x, RS * p0.y);
+  }
+  const resetT = () => lctx.setTransform(RS, 0, 0, RS, 0, 0);
+  function groundShadow(p, vy, rTex, a = 0.32) {
+    lctx.fillStyle = `rgba(0,0,0,${a})`;
+    lctx.beginPath();
+    lctx.ellipse(p.sx, vy + p.sy, Math.max(1, rTex * p.s), Math.max(0.6, rTex * p.s * 0.32), 0, 0, TAU);
+    lctx.fill();
+  }
+  // plano vertical entre (x0,y0) y (x1,y1), de altura h0 a h1, con la imagen estirada; en franjas para la perspectiva
+  function drawWorldQuad(V, vy, img, x0, y0, x1, y1, h0, h1, strips, shadeA) {
+    const W = img.width, H = img.height;
+    const pts = [];
+    for (let i = 0; i <= strips; i++) {
+      const t = i / strips;
+      const x = lerp(x0, x1, t), y = lerp(y0, y1, t);
+      const top = projH(V, vy, x, y, h1), bot = projH(V, vy, x, y, h0);
+      if (!top || !bot) return false;
+      pts.push([top, bot]);
+    }
+    for (let i = 0; i < strips; i++) {
+      const sx = (W * i) / strips, sw = W / strips;
+      affine(pts[i][0], pts[i + 1][0], pts[i][1], sw, H);
+      lctx.drawImage(img, sx, 0, sw, H, -0.02, 0, sw + 0.35, H);
+      if (shadeA > 0) {
+        lctx.fillStyle = `rgba(16,10,40,${shadeA})`;
+        lctx.fillRect(-0.02, 0, sw + 0.35, H);
+      }
+    }
+    resetT();
+    return true;
+  }
+  // caja rectangular girada (centro x,y; semiejes hx,hy; de altura z0 a z1). faces: { side: img|color, top: img|color }
+  function drawCuboid(V, vy, x, y, z0, z1, hx, hy, rot, faces) {
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    const corner = (ux, uy) => [x + ux * hx * c - uy * hy * sn, y + ux * hx * sn + uy * hy * c];
+    const C = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+    const L = [-0.6, -0.75]; // luz que viene de arriba a la izquierda del mundo
+    for (let i = 0; i < 4; i++) {
+      const a = C[i], b = C[(i + 1) % 4];
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const nx = mx - x, ny = my - y;
+      if (nx * (V.camX - mx) + ny * (V.camY - my) <= 0) continue; // cara de espaldas
+      const nl = Math.hypot(nx, ny) || 1;
+      const lit = (nx * L[0] + ny * L[1]) / nl; // -1..1
+      const shadeA = clamp(0.28 - lit * 0.26, 0, 0.55);
+      if (faces.side.width) drawWorldQuad(V, vy, faces.side, a[0], a[1], b[0], b[1], z0, z1, 2, shadeA);
+      else {
+        const p = [projH(V, vy, a[0], a[1], z1), projH(V, vy, b[0], b[1], z1), projH(V, vy, b[0], b[1], z0), projH(V, vy, a[0], a[1], z0)];
+        if (p.some((q) => !q)) continue;
+        lctx.fillStyle = rgbStr(faces.side, 1.15 - shadeA);
+        lctx.beginPath();
+        p.forEach((q, j) => (j ? lctx.lineTo(q.x, q.y) : lctx.moveTo(q.x, q.y)));
+        lctx.closePath();
+        lctx.fill();
+      }
+    }
+    // tapa superior (se ve porque la cámara va más alta que las cajas)
+    const t = C.map((q) => projH(V, vy, q[0], q[1], z1));
+    if (t.some((q) => !q)) return;
+    if (faces.top.width) {
+      affine(t[0], t[1], t[3], faces.top.width, faces.top.height);
+      lctx.drawImage(faces.top, -0.2, -0.2, faces.top.width + 0.4, faces.top.height + 0.4);
+      resetT();
+    } else {
+      lctx.fillStyle = rgbStr(faces.top, 1.1);
+      lctx.beginPath();
+      t.forEach((q, j) => (j ? lctx.lineTo(q.x, q.y) : lctx.moveTo(q.x, q.y)));
+      lctx.closePath();
+      lctx.fill();
+    }
+  }
+  // caja de poder: cubo translúcido que gira y flota, con "?" en cada cara
+  function drawItemCube(V, vy, b, p) {
+    const bob = 2.4 + Math.sin(K.t * 3 + b.x) * 1;
+    groundShadow(p, vy, 3.6, 0.28 + 0.1 * (1 - bob / 3.4));
+    const pop = b.pop > 0 ? 1 + b.pop * 0.6 : 1;
+    const hs = 3.3 * pop;
+    drawCuboid(V, vy, b.x, b.y, bob, bob + hs * 2, hs, hs, K.t * 1.7 + b.x * 0.37, { side: ITEM_SPR.boxFace, top: ITEM_SPR.boxTop });
+    // destello que recorre la caja
+    const tp = projH(V, vy, b.x, b.y, bob + hs * 2.3);
+    if (tp && Math.floor(K.t * 4 + b.y) % 6 === 0) {
+      lctx.fillStyle = "rgba(255,255,255,0.9)";
+      const r = Math.max(1, tp.s * 0.7);
+      lctx.fillRect(tp.x - r * 2, tp.y - r / 2, r * 4, r);
+      lctx.fillRect(tp.x - r / 2, tp.y - r * 2, r, r * 4);
+    }
+  }
+  // cono de tránsito modelado: base cuadrada, cuerpo cónico sombreado y franja reflectante
+  function drawCone3D(V, vy, it, p) {
+    groundShadow(p, vy, 3.4);
+    drawCuboid(V, vy, it.x, it.y, 0, 0.8, 3, 3, 0.4 + it.x, { side: [40, 36, 44], top: [58, 54, 64] });
+    const b = projH(V, vy, it.x, it.y, 0.8), a = projH(V, vy, it.x, it.y, 8.5);
+    if (!a || !b) return;
+    const rx = 2.4 * b.s, ry = Math.max(0.5, rx * (V.H / b.z));
+    const g = lctx.createLinearGradient(b.x - rx, 0, b.x + rx, 0);
+    g.addColorStop(0, "#ffb35a");
+    g.addColorStop(0.35, "#ff7a1a");
+    g.addColorStop(1, "#b5420a");
+    lctx.fillStyle = g;
+    lctx.beginPath();
+    lctx.moveTo(a.x - 0.4 * b.s, a.y);
+    lctx.lineTo(a.x + 0.4 * b.s, a.y);
+    lctx.lineTo(b.x + rx, b.y);
+    lctx.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI);
+    lctx.lineTo(b.x - rx, b.y);
+    lctx.closePath();
+    lctx.fill();
+    // franja blanca a media altura
+    const f0 = 0.38, f1 = 0.58;
+    const yA = lerp(b.y, a.y, f0), yB = lerp(b.y, a.y, f1);
+    const wA = lerp(rx, 0.4 * b.s, f0), wB = lerp(rx, 0.4 * b.s, f1);
+    const gw = lctx.createLinearGradient(b.x - wA, 0, b.x + wA, 0);
+    gw.addColorStop(0, "#ffffff");
+    gw.addColorStop(1, "#a9b0c0");
+    lctx.fillStyle = gw;
+    lctx.beginPath();
+    lctx.moveTo(b.x - wB, yB);
+    lctx.lineTo(b.x + wB, yB);
+    lctx.lineTo(b.x + wA, yA);
+    lctx.ellipse(b.x, yA, wA, ry * (wA / rx), 0, 0, Math.PI);
+    lctx.closePath();
+    lctx.fill();
+  }
+  // proyectiles: sombra en el piso y giro sobre sí mismos (volumen al rotar)
+  function drawSpinItem(spr, p, vy, hTex, z, it) {
+    groundShadow(p, vy, it.type === "chancla" ? 2.6 : 3.2, it.type === "chancla" ? 0.22 : 0.3);
+    const k = (p.s * hTex) / spr.height;
+    const w = spr.width * k, h = spr.height * k;
+    const cx = p.sx, cy = vy + p.sy - z * p.s - h / 2;
+    lctx.save();
+    lctx.translate(cx, cy);
+    if (it.type === "chancla") lctx.rotate(K.t * 14 + it.t * 3);
+    else {
+      // la empanada gira como un disco: se ensancha y adelgaza, y se ve su cara de abajo más oscura
+      const c = Math.cos(K.t * 16 + it.t * 5);
+      lctx.scale(Math.max(0.22, Math.abs(c)), 1);
+      if (c < 0) lctx.filter = "brightness(0.72)";
+    }
+    lctx.drawImage(spr, -w / 2, -h / 2, w, h);
+    lctx.restore();
+  }
+  // cartel de calle como plano real en el mundo (se ve en perspectiva al pasar); por detrás se ve la plancha gris
+  function drawSignPlane(V, vy, o) {
+    const img = OBJ_SPR[o.kind], back = OBJ_SPR[o.kind + ":back"] || backOf(o.kind);
+    const hT = OBJ_SPR.size[o.kind], wT = (img.width / img.height) * hT;
+    const ux = Math.cos(o.face + Math.PI / 2), uy = Math.sin(o.face + Math.PI / 2);
+    const front = Math.cos(o.face) * (V.camX - o.x) + Math.sin(o.face) * (V.camY - o.y) > 0;
+    const x0 = o.x - (ux * wT) / 2, y0 = o.y - (uy * wT) / 2, x1 = o.x + (ux * wT) / 2, y1 = o.y + (uy * wT) / 2;
+    const p = project(V, o.x, o.y);
+    if (p) groundShadow(p, vy, wT * 0.35, 0.2);
+    // (el lado izquierdo de la imagen va en +u para que el texto no salga en espejo)
+    if (front) drawWorldQuad(V, vy, img, x1, y1, x0, y0, 0, hT, 6, 0);
+    else drawWorldQuad(V, vy, back, x0, y0, x1, y1, 0, hT, 6, 0.1);
+  }
+  // edificio-hito en 3D: caja con paredes y techo, y la fachada dibujada en su cara hacia la pista
+  function bodyInfo(key) {
+    const k2 = key + ":body";
+    if (OBJ_SPR[k2]) return OBJ_SPR[k2];
+    const img = OBJ_SPR[key];
+    const d = img.getContext("2d").getImageData(0, 0, img.width, img.height).data;
+    let top = img.height - 1, r = 0, g = 0, b = 0, n = 0;
+    for (let y = 0; y < img.height; y++) {
+      let op = 0;
+      for (let x = 0; x < img.width; x++) if (d[(y * img.width + x) * 4 + 3] > 0) op++;
+      if (op > img.width * 0.88) {
+        top = y;
+        break;
+      }
+    }
+    for (let y = top; y < img.height; y++)
+      for (let x = 0; x < img.width; x += 2) {
+        const i = (y * img.width + x) * 4;
+        if (d[i + 3]) {
+          r += d[i];
+          g += d[i + 1];
+          b += d[i + 2];
+          n++;
+        }
+      }
+    const info = { frac: top / img.height, col: n ? [r / n, g / n, b / n] : [180, 180, 190] };
+    OBJ_SPR[k2] = info;
+    return info;
+  }
+  function drawBuilding3D(V, vy, o) {
+    const img = OBJ_SPR[o.kind];
+    const hT = OBJ_SPR.size[o.kind], wT = (img.width / img.height) * hT;
+    const info = bodyInfo(o.kind);
+    const f = o.bldg.face, D = o.bldg.depth;
+    const fx = Math.cos(f), fy = Math.sin(f), ux = -fy, uy = fx;
+    const p = project(V, o.x, o.y);
+    if (p) groundShadow(p, vy, wT * 0.6, 0.22);
+    // caja detrás de la fachada
+    const cx = o.x - fx * D / 2, cy = o.y - fy * D / 2;
+    const zTop = hT * (1 - info.frac);
+    drawCuboid(V, vy, cx, cy, 0, zTop, D / 2 - 0.05, wT / 2 - 0.3, f, { side: info.col.map((v) => v * 0.82), top: info.col.map((v) => v * 0.62) });
+    // fachada (si se ve de frente)
+    if (fx * (V.camX - o.x) + fy * (V.camY - o.y) > 0)
+      drawWorldQuad(V, vy, img, o.x + ux * wT / 2, o.y + uy * wT / 2, o.x - ux * wT / 2, o.y - uy * wT / 2, 0, hT, 8, 0);
+  }
+
+  function backOf(key) {
+    const src = OBJ_SPR[key];
+    const c = tileCanvas(src.width, src.height, (q) => {
+      q.drawImage(src, 0, 0);
+      q.globalCompositeOperation = "source-atop";
+      q.fillStyle = "#5c6270";
+      q.fillRect(0, 0, src.width, src.height);
+      q.fillStyle = "#757c8c";
+      q.fillRect(0, 0, src.width, 2);
+    });
+    OBJ_SPR[key + ":back"] = c;
+    return c;
+  }
+  // arco de meta en 3D: dos pilares y un lienzo a cuadros cruzando la pista
+  function addFinishArch(V, vy, list) {
+    const W = T.def.width;
+    const a = T.ca[0], nx = -Math.sin(a), ny = Math.cos(a);
+    const half = W / 2 + 7;
+    const L = [T.cx[0] - nx * half, T.cy[0] - ny * half], R = [T.cx[0] + nx * half, T.cy[0] + ny * half];
+    for (const P0 of [L, R]) {
+      const p = project(V, P0[0], P0[1]);
+      if (!p || p.z > 520) continue;
+      list.push({ z: p.z, draw: () => { groundShadow(p, vy, 3, 0.3); drawCuboid(V, vy, P0[0], P0[1], 0, 27, 1.6, 1.6, a, { side: [214, 214, 224], top: [240, 240, 248] }); } });
+    }
+    const c = project(V, T.cx[0], T.cy[0]);
+    if (!c || c.z > 520) return;
+    list.push({ z: c.z + 0.5, draw: () => {
+      // de frente se lee el lienzo; si la cámara está del otro lado, se ve igual (lienzo de dos caras)
+      const fwd = Math.cos(a) * (V.camX - T.cx[0]) + Math.sin(a) * (V.camY - T.cy[0]) < 0;
+      if (fwd) drawWorldQuad(V, vy, ITEM_SPR.banner, L[0], L[1], R[0], R[1], 19, 27, 8, 0);
+      else drawWorldQuad(V, vy, ITEM_SPR.banner, R[0], R[1], L[0], L[1], 19, 27, 8, 0.15);
+    } });
+  }
+
   function drawPowerSprite(spr, p, vy, hTex, z) {
     const k = (p.s * hTex) / spr.height;
     const w = Math.max(1, Math.round(spr.width * k)), h = Math.max(1, Math.round(spr.height * k));
@@ -2462,9 +2754,12 @@
     for (const o of T.objects) {
       const p = project(V, o.x, o.y);
       if (!p || p.z > 520) continue;
-      if (p.sx < -60 || p.sx > LW + 60) continue;
-      list.push({ z: p.z, draw: () => drawObj(o, p, vy) });
+      if (p.sx < -90 || p.sx > LW + 90) continue;
+      if (o.face !== undefined) list.push({ z: p.z, draw: () => drawSignPlane(V, vy, o) });
+      else if (o.bldg) list.push({ z: p.z, draw: () => drawBuilding3D(V, vy, o) });
+      else list.push({ z: p.z, draw: () => drawObj(o, p, vy) });
     }
+    addFinishArch(V, vy, list);
     for (const k of K.karts) {
       const p = project(V, k.x, k.y);
       if (!p || p.z > 600) continue;
@@ -2475,13 +2770,14 @@
       if (b.respawn > 0) continue;
       const p = project(V, b.x, b.y);
       if (!p || p.z > 420 || p.sx < -40 || p.sx > LW + 40) continue;
-      list.push({ z: p.z, draw: () => drawPowerSprite(ITEM_SPR.box, p, vy, 7, 3 + Math.sin(K.t * 3 + b.x) * 1.2) });
+      list.push({ z: p.z, draw: () => drawItemCube(V, vy, b, p) });
     }
     for (const it of K.items || []) {
       const p = project(V, it.x, it.y);
       if (!p || p.z > 420 || p.sx < -40 || p.sx > LW + 40) continue;
       const def = POWER_DRAW[it.type];
-      list.push({ z: p.z - 0.2, draw: () => drawPowerSprite(ITEM_SPR[def.spr], p, vy, def.h, it.z || 0) });
+      if (it.type === "cono") list.push({ z: p.z - 0.2, draw: () => drawCone3D(V, vy, it, p) });
+      else list.push({ z: p.z - 0.2, draw: () => drawSpinItem(ITEM_SPR[def.spr], p, vy, def.h, it.z || 0, it) });
     }
     for (const pt of K.particles) {
       const p = project(V, pt.x, pt.y);
@@ -2863,6 +3159,8 @@
       sfx.move();
     }
     items.forEach((s, i) => txt(s, 640, 330 + i * 60, i === K.pauseIdx ? 22 : 18, i === K.pauseIdx ? "#ffe14a" : "#ffffff"));
+    txt("ESC / P / START: VOLVER A LA CARRERA", 640, 560, 12, "#b9b0d8");
+    if (K.pauseAt === K.t) return;
     if (hit("enter", " ", "f") || padHit(0, "gas")) {
       sfx.ok();
       if (K.pauseIdx === 0) K.paused = false;
@@ -2939,9 +3237,11 @@
             K.acc -= 1 / 120;
             steps++;
           }
-          if ((hit("escape", "p") || padHit(0, "start") || padHit(1, "start")) && K.phase !== "count") {
+          if (hit("escape", "p") || (K.players === 1 && hit("enter")) || padHit(0, "start") || padHit(1, "start")) {
             K.paused = true;
             K.pauseIdx = 0;
+            K.pauseAt = K.t; // la tecla que pausa no debe leerse otra vez en el menú este mismo cuadro
+            sfx.ok && sfx.ok();
           }
         }
         renderRace();
