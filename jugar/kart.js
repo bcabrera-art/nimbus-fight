@@ -601,6 +601,8 @@
     pux: { kartWidth: 8 },
     inker69: { kartWidth: 8 },
     benja: { kartWidth: 8 },
+    rodri: { kartWidth: 8 },
+    javi: { kartWidth: 8 },
   };
   const ART_CACHE = {};
   // ángulo 0..8 (pasos de 22.5°: espalda -> perfil derecho -> frente) -> imagen
