@@ -3759,6 +3759,114 @@
   const isCharLocked = (k) => k === BOSS && !bossUnlocked;
   let secretUnlocked = false;
 
+  // Secreto: F x 10 por los 10 años de Simón en Francia (desbloquea a Simone)
+  const SIMON_FRENCH_WORDS = [
+    "Bonjour!",
+    "Croissant!",
+    "Baguette!",
+    "Oh là là!",
+    "Merci beaucoup!",
+    "Sacré bleu!",
+    "Voulez-vous!",
+    "Fromage!",
+    "C'est magnifique!",
+    "Vive la France!",
+  ];
+  const simonSecret = {
+    count: 0,
+    toastText: "",
+    toastT: 0,
+    bannerOpen: false,
+    bannerT: 0,
+  };
+  function triggerSimonFrenchPress() {
+    if (bossUnlocked || simonSecret.bannerOpen) return false;
+    simonSecret.count = Math.min(10, simonSecret.count + 1);
+    const word = SIMON_FRENCH_WORDS[simonSecret.count - 1] || "Oh là là!";
+    simonSecret.toastText = `🇫🇷 "${word}"  (F × ${simonSecret.count}/10)`;
+    simonSecret.toastT = 2.4;
+    tone(420 + simonSecret.count * 52, 0.13, "triangle", 0.25);
+    speakText(word, 1.0, 1.02, true, false, {
+      lang: "fr-FR",
+      prio: VOICE_PRIO.CRITICAL,
+      forceInterrupt: true,
+    });
+    if (simonSecret.count >= 10) {
+      unlockBoss();
+      secretUnlocked = true;
+      simonSecret.bannerOpen = true;
+      simonSecret.bannerT = 0;
+      SFX.max();
+    }
+    return true;
+  }
+  function drawSimonSecretOverlay(dt) {
+    if (simonSecret.toastT > 0) {
+      simonSecret.toastT = Math.max(0, simonSecret.toastT - dt);
+      if (!simonSecret.bannerOpen && simonSecret.toastText) {
+        const a = Math.min(1, simonSecret.toastT * 2.5);
+        ctx.save();
+        ctx.globalAlpha = a;
+        const bw = 540,
+          bh = 46;
+        const bx = W / 2 - bw / 2,
+          by = 12;
+        ctlRoundRect(bx, by, bw, bh, 10);
+        ctx.fillStyle = "rgba(12, 10, 32, 0.94)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ffd23b";
+        ctx.stroke();
+        // Mini bandera francesa a la izquierda
+        ctx.fillStyle = "#0055a4";
+        ctx.fillRect(bx + 12, by + 11, 10, 24);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(bx + 22, by + 11, 10, 24);
+        ctx.fillStyle = "#ef4135";
+        ctx.fillRect(bx + 32, by + 11, 10, 24);
+        richText(simonSecret.toastText, W / 2 + 16, by + bh / 2 + 2, 22, { color: "#ffe14a" });
+        ctx.restore();
+      }
+    }
+    if (!simonSecret.bannerOpen) return false;
+    simonSecret.bannerT += dt;
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 4, 18, 0.88)";
+    ctx.fillRect(0, 0, W, H);
+    const mw = 860,
+      mh = 460;
+    const mx = W / 2 - mw / 2,
+      my = H / 2 - mh / 2;
+    // Borde tricolor francés
+    ctlRoundRect(mx - 6, my - 6, mw + 12, mh + 12, 20);
+    const tri = ctx.createLinearGradient(mx, my, mx + mw, my);
+    tri.addColorStop(0, "#0055a4");
+    tri.addColorStop(0.5, "#ffffff");
+    tri.addColorStop(1, "#ef4135");
+    ctx.fillStyle = tri;
+    ctx.fill();
+    ctlRoundRect(mx, my, mw, mh, 16);
+    ctx.fillStyle = "#140e2e";
+    ctx.fill();
+
+    if (CHARS[BOSS]) {
+      portrait(CHARS[BOSS], mx + 36, my + 86, 220, 290, false, 0);
+    }
+    richText("🇫🇷 ¡FELICIDADES, DESCUBRISTE EL SECRETO! 🇫🇷", W / 2, my + 48, 30, { color: "#ffd23b" });
+    richText("¡SIMONE DE PARÍS DESBLOQUEADO!", mx + 555, my + 148, 30, { color: "#59ff9a" });
+    richText("F × 10 POR LOS 10 AÑOS DE", mx + 555, my + 225, 26, { color: "#ffffff" });
+    richText("SIMÓN EN FRANCIA", mx + 555, my + 268, 34, { color: "#3ff0ff" });
+    pixelText("¡OH LÀ LÀ! YA PUEDES ELEGIRLO EN TODOS LOS MODOS", mx + 555, my + 328, 10, "#ffe14a");
+    pixelText("PULSA [ENTER / ESC / CLICK] PARA CONTINUAR", W / 2, my + mh - 30, 11, "#9fe3ff");
+    ctx.restore();
+
+    if (simonSecret.bannerT > 0.45 && (anyPressed("enter", " ", "escape", "backspace") || mouse.clicked)) {
+      simonSecret.bannerOpen = false;
+      SFX.select();
+    }
+    return true;
+  }
+
   // Construir los sprites de todos los personajes base
   for (const k of Object.keys(CHARS)) {
     CHARS[k].frames = buildCharSprites(k, CHARS[k]);
@@ -9965,7 +10073,16 @@
 
     pixelText("↑ ↓ O MOUSE: ELEGIR  ·  ← → / TAB: DIFICULTAD CPU  ·  ENTER / A: ENTRAR", W / 2, H - 22, 10, "#9fe3ff");
 
-    if (uiConfirm() || (mouse.clicked && mouseIn(W / 2 - 290, startY - 22, 580, MENU_ITEMS.length * rowH))) {
+    if (drawSimonSecretOverlay(dt)) return;
+
+    const pressedFForSecret = !bossUnlocked && jp("KeyF");
+    if (pressedFForSecret) {
+      triggerSimonFrenchPress();
+      return;
+    }
+
+    const menuConfirm = anyPressed("enter", " ", "u") || (bossUnlocked && anyPressed("f"));
+    if (menuConfirm || (mouse.clicked && mouseIn(W / 2 - 290, startY - 22, 580, MENU_ITEMS.length * rowH))) {
       const item = MENU_ITEMS[game.menuIdx] || MENU_ITEMS[0];
       if (item.locked) {
         SFX.back();
@@ -11789,7 +11906,14 @@
         diffIdx = (diffIdx + 1) % DIFF.length;
         SFX.move();
       }
-      if (!clickHandled && (uiConfirm() || !!(e0.a || e0.start))) {
+      if (simonSecret.bannerOpen) {
+        drawSimonSecretOverlay(dt);
+        return;
+      }
+      const storySecretF = game.mode === 0 && !bossUnlocked && jp("KeyF");
+      if (storySecretF) {
+        triggerSimonFrenchPress();
+      } else if (!clickHandled && (anyPressed("enter", " ", "u") || (bossUnlocked && anyPressed("f")) || !!(e0.a || e0.start))) {
         confirmSolo();
       }
       if (uiBack() || !!(e0.b || e0.back)) {
@@ -11798,6 +11922,7 @@
         else setScene("menu");
       }
     }
+    drawSimonSecretOverlay(dt);
   }
 
   /* ---------------- Escena 4: SELECCIÓN DE ESCENARIO ---------------- */
@@ -13757,9 +13882,10 @@
       "4. COMANDOS CLÁSICOS: ↓↘→ + GOLPE LANZA PROYECTIL · →↓↘ + GOLPE SACA GANCHO ANTIAÉREO.",
       "5. EN '¡ACABA CON ÉL!', PULSA ↓↓ + [R] PARA HUMILLACIÓN O ↓↓ + [V/B] PARA ¡HECHO PEBRE!",
       "6. BURLA [T]/[LB] SUBE TU BARRA DE PODER · ASISTENCIA [E]/[RB] LLAMA AL COMPAÑERO.",
+      "7. SECRETO DE PARÍS: DICEN QUE 10 AÑOS EN FRANCIA SE RESPETAN CON [F] EN EL MENÚ...",
     ];
     tips.forEach((t, i) => {
-      pixelText(t, W / 2, 165 + i * 74, 11, i % 2 === 0 ? "#ffe14a" : "#3ff0ff");
+      pixelText(t, W / 2, 152 + i * 68, 11, i % 2 === 0 ? "#ffe14a" : "#3ff0ff");
     });
     pixelText("PULSA [ESC] O [ENTER] PARA VOLVER AL MENÚ", W / 2, H - 34, 12, "#ffffff");
     if (uiBack() || uiConfirm() || (mouse.clicked && game.t > 0.35)) setScene("menu");
