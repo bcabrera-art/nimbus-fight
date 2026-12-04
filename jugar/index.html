@@ -864,6 +864,33 @@
         background: #e8384f;
         color: #ffffff;
       }
+      .ol-btn.purple {
+        background: #9b5cff;
+        color: #ffffff;
+      }
+      .ol-ffa-slots {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .ol-slot {
+        background: rgba(12, 7, 22, 0.85);
+        border: 2px solid #3a2d66;
+        padding: 7px 4px;
+        font-size: 8px;
+        line-height: 1.5;
+        color: #9ca8c9;
+      }
+      .ol-slot.is-human {
+        border-color: #3bff7a;
+        color: #59ff9a;
+        background: rgba(59, 255, 122, 0.12);
+      }
+      .ol-slot.is-me {
+        border-color: #ffd23b;
+        color: #ffd23b;
+      }
       .ol-input {
         width: 100%;
         padding: 10px 8px;
@@ -910,22 +937,27 @@
     </style>
     <div id="onlineLobbyOverlay" hidden aria-label="Lobby Multijugador Online">
       <div class="ol-card">
-        <h2 class="ol-title">🌐 VERSUS ONLINE (1v1 P2P)</h2>
-        <p class="ol-sub">CREA UNA SALA PRIVADA Y MANDA EL CÓDIGO O LINK A TU RIVAL.<br />FUNCIONA EN PC, CELULAR Y GAMEPAD (60 FPS LOCKSTEP).</p>
+        <h2 class="ol-title">🌐 JUGAR ONLINE (P2P 60 FPS)</h2>
+        <p class="ol-sub">CREA UNA SALA 1v1 O FREE FOR ALL (HASTA 4 JUGADORES) Y MANDA EL LINK.<br />EN FREE FOR ALL LOS CUPOS LIBRES SE RELLENAN CON CPU.</p>
 
         <div id="olCodePanel" class="ol-code-panel" hidden>
-          <div style="font-size: 9px; color: #9fe3ff">CÓDIGO DE TU SALA</div>
+          <div id="olRoomTitle" style="font-size: 9px; color: #9fe3ff">CÓDIGO DE TU SALA</div>
           <div id="olCodeDisplay" class="ol-code-big">----</div>
-          <button type="button" id="olBtnCopy" class="ol-btn cyan" style="width: 100%">📋 COPIAR LINK DE INVITACIÓN</button>
+          <div id="olFfaSlots" class="ol-ffa-slots" hidden></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <button type="button" id="olBtnCopy" class="ol-btn cyan" style="width: 100%">📋 COPIAR LINK DE INVITACIÓN</button>
+            <button type="button" id="olBtnStartFfa" class="ol-btn green" style="width: 100%" hidden>🔥 ¡ELEGIR LUCHADORES Y PELEAR!</button>
+          </div>
         </div>
 
         <div class="ol-grid">
           <div class="ol-box">
             <h3>SOY HOST (P1)</h3>
-            <button type="button" id="olBtnCreate" class="ol-btn green">⚡ CREAR SALA</button>
+            <button type="button" id="olBtnCreate" class="ol-btn green">⚔️ SALA 1v1</button>
+            <button type="button" id="olBtnCreateFfa" class="ol-btn purple">💥 FREE FOR ALL (4P)</button>
           </div>
           <div class="ol-box">
-            <h3>TENGO CÓDIGO (P2)</h3>
+            <h3>TENGO CÓDIGO</h3>
             <input id="olCodeInput" class="ol-input" type="text" maxlength="8" placeholder="EJ: K7M9" autocomplete="off" spellcheck="false" />
             <button type="button" id="olBtnJoin" class="ol-btn">🎮 UNIRSE</button>
           </div>
@@ -940,15 +972,19 @@
     </div>
 
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="netcode.js?v=online-v1"></script>
+    <script src="netcode.js?v=online-v2-ffa"></script>
     <script>
       (function () {
         var overlay = document.getElementById("onlineLobbyOverlay");
         var codePanel = document.getElementById("olCodePanel");
+        var roomTitle = document.getElementById("olRoomTitle");
         var codeDisplay = document.getElementById("olCodeDisplay");
+        var ffaSlotsEl = document.getElementById("olFfaSlots");
         var codeInput = document.getElementById("olCodeInput");
         var statusEl = document.getElementById("olStatus");
         var btnCreate = document.getElementById("olBtnCreate");
+        var btnCreateFfa = document.getElementById("olBtnCreateFfa");
+        var btnStartFfa = document.getElementById("olBtnStartFfa");
         var btnJoin = document.getElementById("olBtnJoin");
         var btnCopy = document.getElementById("olBtnCopy");
         var btnBack = document.getElementById("olBtnBack");
@@ -958,19 +994,47 @@
           var net = window.NIMBUS_NET;
           var g = window.NIMBUS && window.NIMBUS.game;
           if (!net) return;
-          var showCode = net.role === "host" && (net.status === "creating" || net.status === "waiting") && net.roomCode;
-          codePanel.hidden = !showCode;
-          if (showCode) codeDisplay.textContent = net.roomCode;
+          var inActiveRoom =
+            net.roomCode &&
+            (net.status === "creating" || net.status === "waiting" || (net.status === "connected" && net.isFfa()));
+          codePanel.hidden = !inActiveRoom;
+          if (inActiveRoom) {
+            roomTitle.textContent = net.isFfa()
+              ? "SALA FREE FOR ALL (" + net.getPlayerCount() + "/4 JUGADORES)"
+              : "CÓDIGO DE TU SALA 1v1";
+            codeDisplay.textContent = net.roomCode;
+            var isFfa = net.isFfa();
+            ffaSlotsEl.hidden = !isFfa;
+            if (isFfa) {
+              var humans = net.getHumanSlots();
+              var html = "";
+              for (var s = 0; s < 4; s++) {
+                var isH = humans.indexOf(s) !== -1;
+                var isMe = isH && s === net.localSlot;
+                var cls = "ol-slot" + (isH ? " is-human" : "") + (isMe ? " is-me" : "");
+                var lbl = isMe ? "TÚ ✅" : isH ? "LISTO ✅" : "🤖 CPU";
+                html += '<div class="' + cls + '"><div>P' + (s + 1) + (s === 0 ? " HOST" : "") + "</div><div>" + lbl + "</div></div>";
+              }
+              ffaSlotsEl.innerHTML = html;
+            }
+            btnStartFfa.hidden = !(isFfa && net.isHost() && net.getPlayerCount() >= 2);
+          } else {
+            ffaSlotsEl.hidden = true;
+            btnStartFfa.hidden = true;
+          }
 
           var err = net.errorText || (g && g.onlineNotice) || "";
           if (err) {
             statusEl.textContent = "⚠ " + err;
             statusEl.className = "ol-status is-err";
+          } else if (net.isFfa() && net.isGuest() && net.status === "connected") {
+            statusEl.textContent = "✅ CONECTADO COMO P" + (net.localSlot + 1) + " — ESPERANDO QUE EL HOST INICIE...";
+            statusEl.className = "ol-status";
           } else if (net.statusText) {
             statusEl.textContent = net.statusText;
             statusEl.className = "ol-status";
           } else {
-            statusEl.textContent = "ELIGE CREAR SALA O INGRESA EL CÓDIGO DE TU RIVAL";
+            statusEl.textContent = "CREA UNA SALA (1v1 O 4P FFA) O INGRESA EL CÓDIGO DE TU RIVAL";
             statusEl.className = "ol-status";
           }
         }
@@ -986,8 +1050,23 @@
         }
 
         btnCreate.addEventListener("click", function () {
-          if (window.NIMBUS && window.NIMBUS.game) window.NIMBUS.game.onlineNotice = "";
-          if (window.NIMBUS_NET) window.NIMBUS_NET.createRoom();
+          if (window.NIMBUS && window.NIMBUS.game) {
+            window.NIMBUS.game.onlineNotice = "";
+            window.NIMBUS.game.mode = 7;
+          }
+          if (window.NIMBUS_NET) window.NIMBUS_NET.createRoom(undefined, "1v1");
+        });
+
+        btnCreateFfa.addEventListener("click", function () {
+          if (window.NIMBUS && window.NIMBUS.game) {
+            window.NIMBUS.game.onlineNotice = "";
+            window.NIMBUS.game.mode = 8;
+          }
+          if (window.NIMBUS_NET) window.NIMBUS_NET.createRoom(undefined, "ffa");
+        });
+
+        btnStartFfa.addEventListener("click", function () {
+          if (window.NIMBUS_NET) window.NIMBUS_NET.startFfaLobby();
         });
 
         function doJoin() {
@@ -1015,10 +1094,10 @@
           };
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(url).then(done).catch(function () {
-              window.prompt("Copia este link para tu rival:", url);
+              window.prompt("Copia este link para tus amigos:", url);
             });
           } else {
-            window.prompt("Copia este link para tu rival:", url);
+            window.prompt("Copia este link para tus amigos:", url);
           }
         });
 
@@ -1029,6 +1108,6 @@
       })();
     </script>
     <script src="../js/characters.js"></script>
-    <script src="game.js?v=16bit-v6-el2-online2"></script>
+    <script src="game.js?v=16bit-v6-el2-ffa1"></script>
   </body>
 </html>

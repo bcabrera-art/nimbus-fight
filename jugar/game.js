@@ -4298,10 +4298,14 @@
   const SMASH_TAGS = ["1P", "CPU2", "CPU3", "CPU4"];
   const NET = window.NIMBUS_NET || null;
   const FIXED_DT = 1 / 60;
-  const isSmashMode = () => game.mode === 6;
-  const isOnlineMode = () => game.mode === 7 && !!NET;
+  const isSmashMode = () => game.mode === 6 || game.mode === 8;
+  const isOnlineMode = () => (game.mode === 7 || game.mode === 8) && !!NET;
+  const isOnlineFfa = () => game.mode === 8 && !!NET;
   function simRand(a, b) {
     return isOnlineMode() ? NET.simRand(a, b) : rand(a, b);
+  }
+  function simRand01() {
+    return isOnlineMode() ? NET.simRand(0, 1) : Math.random();
   }
 
   function hasSmashFloor(x, y) {
@@ -8869,20 +8873,20 @@
     }
     if (f.ai.chainAttempted) return null;
     f.ai.chainAttempted = true;
-    if (Math.random() > comboRate) return null;
+    if (simRand01() > comboRate) return null;
 
     const m = f.mv;
     const isEndOfChain = !m.next && !m.nextH && !m.nextK && !m.nextHK;
     // Cancelar a Ultra (3 barras = 300), Súper (2 barras = 200) o Especial (1 barra = 100)
-    if (f.power >= COST_ULTRA && Math.random() < 0.55 * comboRate) {
+    if (f.power >= COST_ULTRA && simRand01() < 0.55 * comboRate) {
       c.ultraKey = true;
       return c;
     }
-    if (f.power >= COST_SUPER && (isEndOfChain || Math.random() < 0.35 * comboRate * aggMult)) {
+    if (f.power >= COST_SUPER && (isEndOfChain || simRand01() < 0.35 * comboRate * aggMult)) {
       c.special = true;
       return c;
     }
-    if (f.power >= COST_SPECIAL && isEndOfChain && f.shotCd <= 0 && Math.random() < 0.25 * comboRate) {
+    if (f.power >= COST_SPECIAL && isEndOfChain && f.shotCd <= 0 && simRand01() < 0.25 * comboRate) {
       c.powerKey = true;
       return c;
     }
@@ -8893,7 +8897,7 @@
     if (m.nextH) opts.push("hpunch");
     if (m.nextHK) opts.push("hkick");
     if (opts.length) {
-      c[opts[Math.floor(Math.random() * opts.length)]] = true;
+      c[opts[Math.floor(simRand01() * opts.length)]] = true;
       return c;
     }
     return null;
@@ -9323,9 +9327,9 @@
     if (oppThreat && !f.airborne) {
       if (!f.ai.threatSeen) {
         f.ai.threatSeen = true;
-        if (Math.random() < d.block * 0.85) {
+        if (simRand01() < d.block * 0.85) {
           f.ai.blockT = 0.24;
-          f.ai.blockLow = !!(nearest.mv && nearest.mv.h === "low" && Math.random() < d.lowBlock);
+          f.ai.blockLow = !!(nearest.mv && nearest.mv.h === "low" && simRand01() < d.lowBlock);
         }
       }
     } else {
@@ -9343,34 +9347,34 @@
     if (f.airborne) {
       if (dir > 0) c.right = true;
       else c.left = true;
-      if (adx < 155 && Math.abs(dy) < 110 && Math.random() < dt * 8 * d.agg) {
-        if ((nearest.smashPct || 0) >= 65 && Math.random() < 0.65) c.hpunch = true;
+      if (adx < 155 && Math.abs(dy) < 110 && simRand01() < dt * 8 * d.agg) {
+        if ((nearest.smashPct || 0) >= 65 && simRand01() < 0.65) c.hpunch = true;
         else c.kick = true;
       }
       return c;
     }
 
-    if (dy > 85 && !f.airborne && Math.random() < dt * (2.5 + d.agg * 1.4)) c.up = true;
-    else if (dy < -95 && f.y > 0 && !f.airborne && Math.random() < dt * (2.2 + d.agg * 1.2)) c.down = true;
+    if (dy > 85 && !f.airborne && simRand01() < dt * (2.5 + d.agg * 1.4)) c.up = true;
+    else if (dy < -95 && f.y > 0 && !f.airborne && simRand01() < dt * (2.2 + d.agg * 1.2)) c.down = true;
 
     if (adx > 165) {
       if (dir > 0) c.right = true;
       else c.left = true;
-      if (adx < 370 && f.dashMoveCd <= 0 && Math.abs(dy) < 80 && Math.random() < dt * 1.05 * d.dash) {
+      if (adx < 370 && f.dashMoveCd <= 0 && Math.abs(dy) < 80 && simRand01() < dt * 1.05 * d.dash) {
         c.dash = true;
         return c;
       }
-      if (adx > 310 && f.power >= COST_SPECIAL && f.shotCd <= 0 && Math.random() < dt * 1.15 * d.agg) c.powerKey = true;
-      if (canAssist(f) && Math.random() < dt * 0.7 * d.agg) c.assist = true;
+      if (adx > 310 && f.power >= COST_SPECIAL && f.shotCd <= 0 && simRand01() < dt * 1.15 * d.agg) c.powerKey = true;
+      if (canAssist(f) && simRand01() < dt * 0.7 * d.agg) c.assist = true;
     } else {
       f.ai.next -= dt;
       if (f.ai.next <= 0) {
-        f.ai.next = rand(d.react[0], d.react[1]);
-        if (f.power >= COST_ULTRA && Math.random() < 0.46 * d.agg) c.ultraKey = true;
-        else if (f.power >= COST_SUPER && Math.random() < 0.34 * d.agg) c.special = true;
-        else if ((nearest.smashPct || 0) >= 85 && Math.random() < 0.55 * d.agg) {
+        f.ai.next = simRand(d.react[0], d.react[1]);
+        if (f.power >= COST_ULTRA && simRand01() < 0.46 * d.agg) c.ultraKey = true;
+        else if (f.power >= COST_SUPER && simRand01() < 0.34 * d.agg) c.special = true;
+        else if ((nearest.smashPct || 0) >= 85 && simRand01() < 0.55 * d.agg) {
           // Buscar KO fuerte (strong / hkick / uppercut) cuando el rival tiene % alto
-          const r = Math.random();
+          const r = simRand01();
           if (r < 0.4) c.hpunch = true;
           else if (r < 0.75) c.hkick = true;
           else {
@@ -9378,7 +9382,7 @@
             c.hpunch = true;
           }
         } else {
-          const r = Math.random();
+          const r = simRand01();
           if (r < 0.3) c.punch = true;
           else if (r < 0.56) c.kick = true;
           else if (r < 0.82) c.hpunch = true;
@@ -9411,7 +9415,7 @@
         f.setState("ko");
         popText(W / 2, 220, `¡${f.def.short} ELIMINADO!`, { size: 48, color: "#ff2a2a", life: 1.2 });
       } else {
-        f.x = W / 2 + rand(-110, 110);
+        f.x = W / 2 + simRand(-110, 110);
         f.y = 390;
         f.vx = 0;
         f.vy = 0;
@@ -9440,11 +9444,12 @@
     5: "ENTRENAMIENTO",
     6: "FREE FOR ALL (SMASH)",
     7: "VERSUS ONLINE (1v1)",
+    8: "FREE FOR ALL ONLINE (SMASH)",
   };
   const MENU_ITEMS = [
     { label: "HISTORIA ARCADE", mode: 0 },
     { label: "VERSUS 2 JUGADORES", mode: 1 },
-    { label: "🌐 VERSUS ONLINE (1v1)", mode: 7, online: true },
+    { label: "🌐 JUGAR ONLINE (1v1 / SMASH FFA)", mode: 7, online: true },
     { label: "VERSUS CPU", mode: 2 },
     { label: "ENTRENAMIENTO", mode: 5 },
     { label: "FREE FOR ALL (SMASH)", mode: 6 },
@@ -9473,6 +9478,10 @@
     selStep: 0,
     p1Ready: false,
     p2Ready: false,
+    ffaSel: [0, 1, 2, 3],
+    ffaSkin: [0, 0, 0, 0],
+    ffaReady: [false, false, false, false],
+    ffaRematch: [false, false, false, false],
     stageIdx: 0,
     ladder: [],
     ladderPos: 0,
@@ -9562,8 +9571,9 @@
       if (s === "menu" && (prev === "fight" || prev === "result")) clearSpeech();
     }
     if (s === "onlineLobby") {
-      game.mode = 7;
+      game.mode = NET && NET.isFfa() ? 8 : 7;
       game.paused = false;
+      game.onlinePausedBy = null;
     }
     if (prev === "credits" && s !== "credits") {
       stopCreditsAudio();
@@ -9584,6 +9594,7 @@
       game.renewChoice = 0;
       game.onlineRematchLocal = false;
       game.onlineRematchRemote = false;
+      game.ffaRematch = [false, false, false, false];
     }
     if (s === "title") {
       startMusic("title");
@@ -9615,18 +9626,35 @@
     if (game.mode === 0 && k2 === BOSS) unlockBoss();
 
     if (isSmashMode()) {
-      const contenders = game.smashContenders && game.smashContenders.length === 3 ? game.smashContenders : buildSmashContenders(k1);
-      game.smashContenders = contenders;
-      game.p1 = new Fighter(def1, 0, false);
-      game.p1.skin = game.skinP1;
-      game.p1.assistKey = k1;
-      game.fighters = [game.p1];
-      contenders.forEach((ck, idx) => {
-        const f = new Fighter(CHARS[ck] || CHARS.benja, idx + 1, true);
-        f.assistKey = ck;
-        game.fighters.push(f);
-      });
-      game.p2 = game.fighters[1];
+      if (isOnlineFfa()) {
+        const humans = NET.getHumanSlots();
+        const ffaIdx = game.ffaSel && game.ffaSel.length === 4 ? game.ffaSel : [0, 1, 2, 3];
+        const ffaSk = game.ffaSkin && game.ffaSkin.length === 4 ? game.ffaSkin : [0, 0, 0, 0];
+        game.fighters = [];
+        for (let slot = 0; slot < 4; slot++) {
+          const ck = ROSTER[ffaIdx[slot]] || ROSTER[slot % ROSTER.length] || "luisluis";
+          const isCpu = !humans.includes(slot);
+          const f = new Fighter(CHARS[ck] || CHARS.luisluis, slot, isCpu);
+          f.skin = ffaSk[slot] || 0;
+          f.assistKey = ck;
+          game.fighters.push(f);
+        }
+        game.p1 = game.fighters[0];
+        game.p2 = game.fighters[1];
+      } else {
+        const contenders = game.smashContenders && game.smashContenders.length === 3 ? game.smashContenders : buildSmashContenders(k1);
+        game.smashContenders = contenders;
+        game.p1 = new Fighter(def1, 0, false);
+        game.p1.skin = game.skinP1;
+        game.p1.assistKey = k1;
+        game.fighters = [game.p1];
+        contenders.forEach((ck, idx) => {
+          const f = new Fighter(CHARS[ck] || CHARS.benja, idx + 1, true);
+          f.assistKey = ck;
+          game.fighters.push(f);
+        });
+        game.p2 = game.fighters[1];
+      }
     } else {
       game.p1 = new Fighter(def1, 0, false);
       game.p2 = new Fighter(def2, 1, game.mode !== 1 && game.mode !== 7);
@@ -9961,6 +9989,11 @@
 
   function netSendSelectState() {
     if (!isOnlineMode() || !NET.isConnected()) return;
+    if (isOnlineFfa()) {
+      const s = NET.localSlot;
+      NET.send({ t: "sel", slot: s, sel: game.ffaSel[s], skin: game.ffaSkin[s], ready: game.ffaReady[s] });
+      return;
+    }
     if (NET.isHost()) {
       NET.send({ t: "sel", slot: 0, cur: game.selCursorP1, sel: game.selP1, skin: game.skinP1, ready: game.p1Ready });
     } else {
@@ -9968,33 +10001,79 @@
     }
   }
 
+  function netFillFfaCpuSlots() {
+    const humans = NET.getHumanSlots();
+    const used = new Set(humans.map((s) => game.ffaSel[s]));
+    for (let slot = 0; slot < 4; slot++) {
+      if (humans.includes(slot)) continue;
+      let pickIdx = slot % ROSTER.length;
+      for (let i = 0; i < ROSTER.length; i++) {
+        if (!used.has(i) && !isCharLocked(ROSTER[i])) {
+          pickIdx = i;
+          break;
+        }
+      }
+      game.ffaSel[slot] = pickIdx;
+      game.ffaSkin[slot] = 0;
+      used.add(pickIdx);
+    }
+  }
+
   function netHostStartVS() {
     if (!isOnlineMode() || !NET.isHost() || !NET.isConnected()) return;
     const seed = ((Date.now() & 0xffffffff) ^ Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1337;
     const delay = NET.computeRecommendedDelay();
-    NET.resetMatch(seed, delay);
-    NET.send({
-      t: "start_vs",
-      stageIdx: game.stageIdx,
-      selP1: game.selP1,
-      selP2: game.selP2,
-      skinP1: game.skinP1,
-      skinP2: game.skinP2,
-      seed,
-      delay,
-    });
+    const humanSlots = NET.getHumanSlots();
+    NET.resetMatch(seed, delay, humanSlots);
+    if (isOnlineFfa()) {
+      netFillFfaCpuSlots();
+      NET.send({
+        t: "start_vs",
+        stageIdx: game.stageIdx,
+        ffaSel: game.ffaSel.slice(),
+        ffaSkin: game.ffaSkin.slice(),
+        humanSlots,
+        seed,
+        delay,
+      });
+    } else {
+      NET.send({
+        t: "start_vs",
+        stageIdx: game.stageIdx,
+        selP1: game.selP1,
+        selP2: game.selP2,
+        skinP1: game.skinP1,
+        skinP2: game.skinP2,
+        humanSlots,
+        seed,
+        delay,
+      });
+    }
     setScene("vs");
   }
 
   function computeOnlineChecksum() {
-    const p1 = game.p1;
-    const p2 = game.p2;
-    if (!p1 || !p2) return 0;
     let h = 2166136261 >>> 0;
     const mix = (v) => {
       h ^= (v | 0) & 0xffffffff;
       h = Math.imul(h, 16777619) >>> 0;
     };
+    if (isOnlineFfa()) {
+      for (const f of game.fighters) {
+        if (!f) continue;
+        mix(Math.round(f.x * 10));
+        mix(Math.round(f.y * 10));
+        mix(f.stocks || 0);
+        mix(Math.round((f.smashPct || 0) * 10));
+        mix(Math.round(f.power * 10));
+        mix(f.eliminated ? 1 : 0);
+      }
+      mix(Math.round(game.timer * 10));
+      return h | 0;
+    }
+    const p1 = game.p1;
+    const p2 = game.p2;
+    if (!p1 || !p2) return 0;
     mix(Math.round(p1.x * 10));
     mix(Math.round(p1.y * 10));
     mix(Math.round(p1.hp * 10));
@@ -10013,13 +10092,39 @@
     NET.onMessage((msg) => {
       if (!msg || typeof msg !== "object") return;
       if (msg.t === "connected") {
-        game.mode = 7;
         game.onlineNotice = "";
+        if (msg.roomType === "ffa") {
+          game.mode = 8;
+          SFX.select();
+          if (typeof window.NIMBUS_SYNC_ONLINE_UI === "function") window.NIMBUS_SYNC_ONLINE_UI(game.scene);
+        } else {
+          game.mode = 7;
+          SFX.select();
+          setScene("select");
+          netSendSelectState();
+        }
+      } else if (msg.t === "ffa_enter_select") {
+        game.mode = 8;
+        game.onlineNotice = "";
+        const maxR = Math.max(1, ROSTER.length);
+        game.ffaSel = [0 % maxR, 1 % maxR, 2 % maxR, 3 % maxR];
+        game.ffaSkin = [0, 0, 0, 0];
+        game.ffaReady = [false, false, false, false];
+        game.selCursorP1 = game.ffaSel[NET.localSlot];
+        game.selP1 = game.ffaSel[NET.localSlot];
+        game.skinP1 = 0;
         SFX.select();
         setScene("select");
         netSendSelectState();
       } else if (msg.t === "sel" && isOnlineMode()) {
-        if (msg.slot === 0) {
+        if (isOnlineFfa()) {
+          const s = msg.slot | 0;
+          if (s >= 0 && s < 4) {
+            game.ffaSel[s] = msg.sel | 0;
+            game.ffaSkin[s] = msg.skin || 0;
+            game.ffaReady[s] = !!msg.ready;
+          }
+        } else if (msg.slot === 0) {
           game.selCursorP1 = msg.cur;
           game.selP1 = msg.sel;
           game.skinP1 = msg.skin || 0;
@@ -10031,11 +10136,16 @@
           game.p2Ready = !!msg.ready;
         }
       } else if (msg.t === "go_stage" && isOnlineMode()) {
-        game.selP1 = msg.selP1;
-        game.selP2 = msg.selP2;
-        game.skinP1 = msg.skinP1 || 0;
-        game.skinP2 = msg.skinP2 || 0;
-        game.assistP1 = game.selP1;
+        if (isOnlineFfa() && Array.isArray(msg.ffaSel)) {
+          game.ffaSel = msg.ffaSel.slice(0, 4);
+          game.ffaSkin = Array.isArray(msg.ffaSkin) ? msg.ffaSkin.slice(0, 4) : [0, 0, 0, 0];
+        } else {
+          game.selP1 = msg.selP1;
+          game.selP2 = msg.selP2;
+          game.skinP1 = msg.skinP1 || 0;
+          game.skinP2 = msg.skinP2 || 0;
+          game.assistP1 = game.selP1;
+        }
         SFX.select();
         setScene("stage");
       } else if (msg.t === "stage" && isOnlineMode()) {
@@ -10043,15 +10153,20 @@
         SFX.move();
       } else if (msg.t === "start_vs" && isOnlineMode()) {
         game.stageIdx = Math.max(0, Math.min(STAGES.length - 1, msg.stageIdx | 0));
-        if (typeof msg.selP1 === "number") game.selP1 = msg.selP1;
-        if (typeof msg.selP2 === "number") game.selP2 = msg.selP2;
-        if (typeof msg.skinP1 === "number") game.skinP1 = msg.skinP1;
-        if (typeof msg.skinP2 === "number") game.skinP2 = msg.skinP2;
-        NET.resetMatch(msg.seed, msg.delay);
+        if (isOnlineFfa() && Array.isArray(msg.ffaSel)) {
+          game.ffaSel = msg.ffaSel.slice(0, 4);
+          game.ffaSkin = Array.isArray(msg.ffaSkin) ? msg.ffaSkin.slice(0, 4) : [0, 0, 0, 0];
+        } else {
+          if (typeof msg.selP1 === "number") game.selP1 = msg.selP1;
+          if (typeof msg.selP2 === "number") game.selP2 = msg.selP2;
+          if (typeof msg.skinP1 === "number") game.skinP1 = msg.skinP1;
+          if (typeof msg.skinP2 === "number") game.skinP2 = msg.skinP2;
+        }
+        NET.resetMatch(msg.seed, msg.delay, msg.humanSlots);
         SFX.select();
         setScene("vs");
       } else if (msg.t === "start_fight" && isOnlineMode()) {
-        NET.resetMatch(msg.seed, msg.delay);
+        NET.resetMatch(msg.seed, msg.delay, msg.humanSlots);
         startMatch();
       } else if (msg.t === "pause" && isOnlineMode()) {
         game.paused = !!msg.paused;
@@ -10060,14 +10175,33 @@
         NET.waitingRemote = false;
         SFX.select();
       } else if (msg.t === "rematch" && isOnlineMode()) {
-        game.onlineRematchRemote = true;
-        if (NET.isHost() && game.onlineRematchLocal) {
-          netHostStartVS();
+        if (isOnlineFfa()) {
+          const s = typeof msg.slot === "number" ? msg.slot : 1;
+          game.ffaRematch[s] = true;
+          if (NET.isHost() && NET.getHumanSlots().every((sl) => game.ffaRematch[sl])) {
+            netHostStartVS();
+          }
+        } else {
+          game.onlineRematchRemote = true;
+          if (NET.isHost() && game.onlineRematchLocal) {
+            netHostStartVS();
+          }
         }
       } else if (msg.t === "to_select" && isOnlineMode()) {
         SFX.back();
+        if (isOnlineFfa()) {
+          game.ffaReady = [false, false, false, false];
+          game.selCursorP1 = game.ffaSel[NET.localSlot] || 0;
+          game.selP1 = game.selCursorP1;
+        }
         setScene("select");
         netSendSelectState();
+      } else if (msg.t === "peer_left") {
+        if (game.scene !== "onlineLobby" && isOnlineMode()) {
+          game.onlineNotice = msg.reason || "UN JUGADOR SALIÓ DE LA SALA";
+          SFX.back();
+          setScene("onlineLobby");
+        }
       } else if (msg.t === "disconnected") {
         game.onlineNotice = msg.reason || "EL RIVAL SE DESCONECTÓ";
         if (isOnlineMode() && game.scene !== "menu" && game.scene !== "title") {
@@ -10098,6 +10232,7 @@
     5: "Entrenamiento",
     6: "Free For All · Smash",
     7: "Versus Online · 1v1 P2P",
+    8: "Free For All Online · Smash P2P",
   };
   const SMASH_DIFF_SHORT = ["FÁCIL", "NORMAL", "DIFÍCIL", "PRO"];
   const SMASH_CARD_THEMES = {
@@ -10582,7 +10717,8 @@
     const e0 = pads.edge[0] || {};
     const e1 = pads.edge[1] || {};
     const isOnline = isOnlineMode();
-    const is2P = game.mode === 1 || isOnline;
+    const isFfaOnline = isOnlineFfa();
+    const is2P = game.mode === 1 || (isOnline && !isFfaOnline);
     const hasPad2 = !!pads[1]?.connected;
 
     const totalTiles = ROSTER.length + 1;
@@ -10720,7 +10856,19 @@
     // Sub-línea informativa discreta arriba de la grilla
     let topSubMsg = "";
     let topSubCol = "#9ca8c9";
-    if (isOnline) {
+    if (isFfaOnline) {
+      const humans = NET.getHumanSlots();
+      const mySlot = NET.localSlot;
+      const summary = [0, 1, 2, 3]
+        .map((s) => {
+          if (!humans.includes(s)) return `P${s + 1}:CPU`;
+          const nm = (CHARS[ROSTER[game.ffaSel[s]]] || {}).short || "???";
+          return `P${s + 1}:${nm}${game.ffaReady[s] ? "✅" : "⏳"}`;
+        })
+        .join("  ·  ");
+      topSubMsg = `🌐 FFA SALA ${NET.roomCode} (TÚ: P${mySlot + 1})  ·  ${summary}`;
+      topSubCol = "#59ff9a";
+    } else if (isOnline) {
       const roleLbl = NET.isHost() ? "TÚ ERES P1 (HOST)" : "TÚ ERES P2 (INVITADO)";
       topSubMsg = `🌐 SALA ${NET.roomCode}  ·  ${roleLbl}  ·  PING: ${NET.rttMs || "--"}ms  ·  ELIGE TU LUCHADOR Y CONFIRMA`;
       topSubCol = "#59ff9a";
@@ -11160,7 +11308,15 @@
       }
       if (!clickHandled && mouseIn(backRect.x, backRect.y, backRect.w, backRect.h)) {
         SFX.back();
-        if (isOnline) {
+        if (isFfaOnline) {
+          const ms = NET.localSlot;
+          if (game.ffaReady[ms]) {
+            game.ffaReady[ms] = false;
+            netSendSelectState();
+          } else {
+            setScene("menu");
+          }
+        } else if (isOnline) {
           if (NET.isHost() && game.p1Ready) {
             game.p1Ready = false;
             netSendSelectState();
@@ -11192,8 +11348,9 @@
         SFX.move();
         clickHandled = true;
       }
-      if (!clickHandled && skinP1Rect && (!isOnline || NET.isHost()) && mouseIn(skinP1Rect.x, skinP1Rect.y, skinP1Rect.w, skinP1Rect.h)) {
+      if (!clickHandled && skinP1Rect && (!isOnline || NET.isHost() || isFfaOnline) && mouseIn(skinP1Rect.x, skinP1Rect.y, skinP1Rect.w, skinP1Rect.h)) {
         game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
+        if (isFfaOnline) game.ffaSkin[NET.localSlot] = game.skinP1;
         SFX.Bell ? SFX.bikeBell() : SFX.move();
         if (isOnline) netSendSelectState();
         clickHandled = true;
@@ -11214,8 +11371,22 @@
           }
         }
       }
-      if (!clickHandled && readyP1Rect && (!isOnline || NET.isHost()) && mouseIn(readyP1Rect.x, readyP1Rect.y, readyP1Rect.w, readyP1Rect.h)) {
-        if (is2P) {
+      if (!clickHandled && readyP1Rect && (!isOnline || NET.isHost() || isFfaOnline) && mouseIn(readyP1Rect.x, readyP1Rect.y, readyP1Rect.w, readyP1Rect.h)) {
+        if (isFfaOnline) {
+          const ms = NET.localSlot;
+          if (game.ffaReady[ms]) {
+            game.ffaReady[ms] = false;
+            SFX.back();
+          } else {
+            game.selP1 = resolveSelection(game.selCursorP1);
+            game.selCursorP1 = game.selP1;
+            game.ffaSel[ms] = game.selP1;
+            game.ffaSkin[ms] = game.skinP1;
+            game.ffaReady[ms] = true;
+            SFX.select();
+          }
+          netSendSelectState();
+        } else if (is2P) {
           if (game.p1Ready) {
             game.p1Ready = false;
             SFX.back();
@@ -11246,6 +11417,26 @@
             const locked = t.idx < ROSTER.length && isCharLocked(ROSTER[t.idx]);
             if (locked) {
               SFX.back();
+            } else if (isFfaOnline) {
+              const ms = NET.localSlot;
+              if (!game.ffaReady[ms]) {
+                if (game.selCursorP1 === t.idx) {
+                  game.selP1 = resolveSelection(game.selCursorP1);
+                  game.selCursorP1 = game.selP1;
+                  game.ffaSel[ms] = game.selP1;
+                  game.ffaSkin[ms] = game.skinP1;
+                  game.ffaReady[ms] = true;
+                  SFX.select();
+                } else {
+                  game.selCursorP1 = t.idx;
+                  if (t.idx < ROSTER.length) {
+                    game.selP1 = t.idx;
+                    game.ffaSel[ms] = t.idx;
+                  }
+                  SFX.move();
+                }
+                netSendSelectState();
+              }
             } else if (isOnline) {
               if (NET.isHost() && !game.p1Ready) {
                 if (game.selCursorP1 === t.idx) {
@@ -11311,7 +11502,84 @@
     // 7. Controles de teclado / gamepad (2D + confirmar + volver + dificultad)
     let p1Back = false;
     let p2Back = false;
-    if (isOnline) {
+    if (isFfaOnline) {
+      const ms = NET.localSlot;
+      let changed = false;
+      if (!game.ffaReady[ms]) {
+        if (uiLeft() || !!e0.left) {
+          game.selCursorP1 = stepHorizontal(game.selCursorP1, -1);
+          if (game.selCursorP1 < ROSTER.length) {
+            game.selP1 = game.selCursorP1;
+            game.ffaSel[ms] = game.selP1;
+          }
+          SFX.move();
+          changed = true;
+        }
+        if (uiRight() || !!e0.right) {
+          game.selCursorP1 = stepHorizontal(game.selCursorP1, 1);
+          if (game.selCursorP1 < ROSTER.length) {
+            game.selP1 = game.selCursorP1;
+            game.ffaSel[ms] = game.selP1;
+          }
+          SFX.move();
+          changed = true;
+        }
+        if (uiUp() || !!e0.up) {
+          game.selCursorP1 = stepVertical(game.selCursorP1, -1);
+          if (game.selCursorP1 < ROSTER.length) {
+            game.selP1 = game.selCursorP1;
+            game.ffaSel[ms] = game.selP1;
+          }
+          SFX.move();
+          changed = true;
+        }
+        if (uiDown() || !!e0.down) {
+          game.selCursorP1 = stepVertical(game.selCursorP1, 1);
+          if (game.selCursorP1 < ROSTER.length) {
+            game.selP1 = game.selCursorP1;
+            game.ffaSel[ms] = game.selP1;
+          }
+          SFX.move();
+          changed = true;
+        }
+        if (jp("KeyC") || !!(e0.x || e0.y || e0.lb || e0.rb)) {
+          game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
+          game.ffaSkin[ms] = game.skinP1;
+          SFX.Bell ? SFX.bikeBell() : SFX.move();
+          changed = true;
+        }
+        if (!clickHandled && (uiConfirm() || !!(e0.a || e0.start))) {
+          game.selP1 = resolveSelection(game.selCursorP1);
+          game.selCursorP1 = game.selP1;
+          game.ffaSel[ms] = game.selP1;
+          game.ffaSkin[ms] = game.skinP1;
+          game.ffaReady[ms] = true;
+          SFX.select();
+          changed = true;
+        }
+      }
+      if (uiBack() || !!(e0.b || e0.back)) {
+        SFX.back();
+        if (game.ffaReady[ms]) {
+          game.ffaReady[ms] = false;
+          changed = true;
+        } else {
+          setScene("menu");
+          return;
+        }
+      }
+      if (changed) netSendSelectState();
+
+      if (NET.isHost() && NET.getHumanSlots().every((s) => game.ffaReady[s])) {
+        netFillFfaCpuSlots();
+        NET.send({
+          t: "go_stage",
+          ffaSel: game.ffaSel.slice(),
+          ffaSkin: game.ffaSkin.slice(),
+        });
+        setScene("stage");
+      }
+    } else if (isOnline) {
       const myIsP1 = NET.isHost();
       const myReadyKey = myIsP1 ? "p1Ready" : "p2Ready";
       const myCurKey = myIsP1 ? "selCursorP1" : "selCursorP2";
@@ -11586,14 +11854,29 @@
   /* ---------------- Escena 5: PANTALLA VERSUS ---------------- */
   function sceneVS(dt) {
     if (isSmashMode()) {
-      const k1 = ROSTER[game.selP1] || "luisluis";
-      const contenders = game.smashContenders && game.smashContenders.length === 3 ? game.smashContenders : buildSmashContenders(k1);
-      game.smashContenders = contenders;
-      const keys4 = [k1, ...contenders];
+      const ffaOnline = isOnlineFfa();
+      const humans = ffaOnline ? NET.getHumanSlots() : [0];
+      let keys4;
+      if (ffaOnline) {
+        keys4 = [0, 1, 2, 3].map((s) => ROSTER[game.ffaSel[s]] || ROSTER[s % ROSTER.length] || "luisluis");
+      } else {
+        const k1 = ROSTER[game.selP1] || "luisluis";
+        const contenders = game.smashContenders && game.smashContenders.length === 3 ? game.smashContenders : buildSmashContenders(k1);
+        game.smashContenders = contenders;
+        keys4 = [k1, ...contenders];
+      }
       ctx.fillStyle = "#120c26";
       ctx.fillRect(0, 0, W, H);
-      richText("FREE FOR ALL · ESTILO SMASH", W / 2, 54, 48, { color: "#ffd23b" });
-      pixelText("3 VIDAS · DOBLE SALTO · PLATAFORMAS · KNOCKBACK POR %", W / 2, 98, 12, "#3ff0ff");
+      richText(ffaOnline ? "🌐 FREE FOR ALL ONLINE · SMASH" : "FREE FOR ALL · ESTILO SMASH", W / 2, 54, 46, { color: "#ffd23b" });
+      pixelText(
+        ffaOnline
+          ? `SALA ${NET.roomCode} · ${humans.length} HUMANOS + ${4 - humans.length} CPU · PING ${NET.rttMs || "--"}ms · DELAY ${NET.inputDelay}f`
+          : "3 VIDAS · DOBLE SALTO · PLATAFORMAS · KNOCKBACK POR %",
+        W / 2,
+        98,
+        12,
+        ffaOnline ? "#59ff9a" : "#3ff0ff"
+      );
       const cw = 275,
         gap = 22;
       const x0 = (W - (4 * cw + 3 * gap)) / 2;
@@ -11601,17 +11884,26 @@
         const d = CHARS[k] || CHARS.luisluis;
         const cx = x0 + i * (cw + gap);
         const col = SMASH_COLORS[i];
+        const sk = ffaOnline ? (game.ffaSkin[i] || 0) : (i === 0 ? game.skinP1 : 0);
+        const tag = ffaOnline ? (humans.includes(i) ? `P${i + 1}${i === NET.localSlot ? " (TÚ)" : ""}` : `CPU ${i + 1}`) : SMASH_TAGS[i];
         ctx.fillStyle = d.panel || "#1e56d9";
         ctx.fillRect(cx, 130, cw, 470);
         ctx.strokeStyle = col;
         ctx.lineWidth = 5;
         ctx.strokeRect(cx, 130, cw, 470);
-        portrait(d, cx + 22, 165, cw - 44, 280, i >= 2, i === 0 ? game.skinP1 : 0);
-        richText(SMASH_TAGS[i], cx + cw / 2, 148, 22, { color: col });
+        portrait(d, cx + 22, 165, cw - 44, 280, i >= 2, sk);
+        richText(tag, cx + cw / 2, 148, 22, { color: col });
         richText(d.short, cx + cw / 2, 485, 28, { color: "#ffffff" });
         pixelText(d.title.slice(0, 26), cx + cw / 2, 530, 8, "#ffe14a");
       });
-      if (game.t > 2.3 || uiConfirm()) {
+      if (ffaOnline) {
+        if (NET.isHost() && (game.t > 2.3 || uiConfirm())) {
+          const hs = NET.getHumanSlots();
+          NET.resetMatch(NET.matchSeed, NET.inputDelay, hs);
+          NET.send({ t: "start_fight", seed: NET.matchSeed, delay: NET.inputDelay, humanSlots: hs });
+          startMatch();
+        }
+      } else if (game.t > 2.3 || uiConfirm()) {
         startMatch();
       }
       return;
@@ -11654,7 +11946,7 @@
   }
 
   /* ---------------- Escena 6: COMBATE PRINCIPAL (1280x720) ---------------- */
-  function stepFightLogic(dt, c1Override = null, c2Override = null) {
+  function stepFightLogic(dt, c1Override = null, c2Override = null, ffaInputs = null) {
     const p1 = game.p1,
       p2 = game.p2;
     const fighters = game.fighters && game.fighters.length ? game.fighters : [p1, p2].filter(Boolean);
@@ -11790,7 +12082,7 @@
         const alive = game.activeFighters();
         for (const f of alive) {
           const opps = alive.filter((x) => x !== f);
-          const ctl = f.cpu ? aiControlSmash(f, opps, effDt) : readPlayer(0);
+          const ctl = f.cpu ? aiControlSmash(f, opps, effDt) : (ffaInputs ? ffaInputs[f.slot] : readPlayer(0));
           const nearest = opps.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0];
           f.update(effDt, nearest, ctl);
           checkSmashBlast(f);
@@ -11960,7 +12252,7 @@
           }
           if (NET.canStep()) {
             const pkt = NET.consumeFrame();
-            stepFightLogic(FIXED_DT, pkt.p1, pkt.p2);
+            stepFightLogic(FIXED_DT, pkt.p1, pkt.p2, pkt.inputs);
             if (pkt.frame > 0 && pkt.frame % 60 === 0 && game.phase === "fight") {
               NET.reportChecksum(pkt.frame, computeOnlineChecksum());
             }
@@ -12167,10 +12459,11 @@
     }
 
     if (online) {
-      const pingTxt = `🌐 SALA ${NET.roomCode} · ${NET.isHost() ? "P1" : "P2"} · PING ${NET.rttMs || "--"}ms · ${NET.inputDelay}f`;
+      const modeTag = isOnlineFfa() ? "FFA " : "";
+      const pingTxt = `🌐 ${modeTag}SALA ${NET.roomCode} · P${NET.localSlot + 1} · PING ${NET.rttMs || "--"}ms · ${NET.inputDelay}f`;
       ctx.save();
       ctx.fillStyle = "rgba(10, 8, 28, 0.72)";
-      ctx.fillRect(W / 2 - 190, 6, 380, 20);
+      ctx.fillRect(W / 2 - 205, 6, 410, 20);
       pixelText(pingTxt, W / 2, 16, 8, NET.rttMs > 120 ? "#ff9a1f" : "#59ff9a", "center", null);
       ctx.restore();
       if (NET.waitingRemote) {
@@ -12190,7 +12483,7 @@
       ctx.fillRect(0, 0, W, H);
       if (online) {
         const iPaused = game.onlinePausedBy === NET.localSlot || game.onlinePausedBy === null;
-        const pauserLabel = game.onlinePausedBy === 0 ? "JUGADOR 1 (HOST)" : "JUGADOR 2 (INVITADO)";
+        const pauserLabel = `JUGADOR ${(game.onlinePausedBy ?? 0) + 1}${game.onlinePausedBy === 0 ? " (HOST)" : ""}`;
         richText(iPaused ? "⏸ PAUSA ONLINE" : `⏸ PAUSADO POR ${pauserLabel}`, W / 2, 215, iPaused ? 54 : 42, { color: "#ffd23b" });
         richText(
           iPaused
@@ -12379,24 +12672,48 @@
       pixelText("🚫 ¡SE ACABARON LAS 5 RENOVACIONES DE CONTRATO! ¡PA' LA CASA A DORMIR LA CAÑA!", 820, 355, 11, "#ff5252");
     }
     if (isOnlineMode()) {
-      const statusTxt = game.onlineRematchLocal
-        ? "⏳ ESPERANDO QUE EL RIVAL ACEPTE LA REVANCHA..."
-        : game.onlineRematchRemote
-          ? "🔥 ¡EL RIVAL PIDE REVANCHA! PULSA [ENTER] PARA ACEPTAR"
-          : "PULSA [ENTER / ESPACIO] PARA REVANCHA · [C] CAMBIAR LUCHADOR · [ESC] SALIR";
-      pixelText(`🌐 SALA ${NET.roomCode} · PING ${NET.rttMs || "--"}ms`, 820, 355, 12, "#59ff9a");
-      pixelText(statusTxt, 820, 560, 11, "#ffe14a");
-      if (!game.onlineRematchLocal && (uiConfirm() || (mouse.clicked && game.t > 0.35))) {
-        SFX.select();
-        game.onlineRematchLocal = true;
-        NET.send({ t: "rematch" });
-        if (NET.isHost() && game.onlineRematchRemote) {
-          netHostStartVS();
+      if (isOnlineFfa()) {
+        const humans = NET.getHumanSlots();
+        const readyCnt = humans.filter((s) => game.ffaRematch[s]).length;
+        const iReady = !!game.ffaRematch[NET.localSlot];
+        const statusTxt = iReady
+          ? `⏳ ESPERANDO REVANCHA (${readyCnt}/${humans.length} LISTOS)...`
+          : `PULSA [ENTER] PARA REVANCHA (${readyCnt}/${humans.length}) · [C] LUCHADORES · [ESC] SALIR`;
+        pixelText(`🌐 FFA SALA ${NET.roomCode} · PING ${NET.rttMs || "--"}ms`, 820, 390, 12, "#59ff9a");
+        pixelText(statusTxt, 820, 560, 11, "#ffe14a");
+        if (!iReady && (uiConfirm() || (mouse.clicked && game.t > 0.35))) {
+          SFX.select();
+          game.ffaRematch[NET.localSlot] = true;
+          NET.send({ t: "rematch", slot: NET.localSlot });
+          if (NET.isHost() && humans.every((s) => game.ffaRematch[s])) {
+            netHostStartVS();
+          }
+        }
+      } else {
+        const statusTxt = game.onlineRematchLocal
+          ? "⏳ ESPERANDO QUE EL RIVAL ACEPTE LA REVANCHA..."
+          : game.onlineRematchRemote
+            ? "🔥 ¡EL RIVAL PIDE REVANCHA! PULSA [ENTER] PARA ACEPTAR"
+            : "PULSA [ENTER / ESPACIO] PARA REVANCHA · [C] CAMBIAR LUCHADOR · [ESC] SALIR";
+        pixelText(`🌐 SALA ${NET.roomCode} · PING ${NET.rttMs || "--"}ms`, 820, 355, 12, "#59ff9a");
+        pixelText(statusTxt, 820, 560, 11, "#ffe14a");
+        if (!game.onlineRematchLocal && (uiConfirm() || (mouse.clicked && game.t > 0.35))) {
+          SFX.select();
+          game.onlineRematchLocal = true;
+          NET.send({ t: "rematch", slot: NET.localSlot });
+          if (NET.isHost() && game.onlineRematchRemote) {
+            netHostStartVS();
+          }
         }
       }
       if (jp("KeyC")) {
         SFX.select();
         NET.send({ t: "to_select" });
+        if (isOnlineFfa()) {
+          game.ffaReady = [false, false, false, false];
+          game.selCursorP1 = game.ffaSel[NET.localSlot] || 0;
+          game.selP1 = game.selCursorP1;
+        }
         setScene("select");
         netSendSelectState();
       }
