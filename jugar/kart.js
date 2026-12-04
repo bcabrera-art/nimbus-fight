@@ -950,10 +950,10 @@
     ignacioflores: { kartWidth: 8 }, // ancho del kart (vista espalda) en texeles de pista
     paranoia: { kartWidth: 8 },
     pux: { kartWidth: 8 },
-    inker69: { kartWidth: 8 },
+    inker69: { ppt: 6.1 }, // scooter eléctrico: misma escala que la bici de Luis, misma velocidad
     benja: { kartWidth: 8 },
     rodri: { kartWidth: 8 },
-    javi: { kartWidth: 8 },
+    javi: { kartWidth: 8 }, // triciclo big wheel (misma velocidad que los karts)
     paputo: { kartWidth: 8 },
     nekevera: { kartWidth: 8 },
     simone: { kartWidth: 8 },
