@@ -2447,6 +2447,15 @@
       im.src = `assets/fighters/${fk}/${sk}.png`;
     }
   }
+  // Sprites 16-bit extra de proyectiles y remates (si no cargan, se mantiene el dibujo Canvas)
+  for (const [fk, suf] of [["ignacioflores", "uber"], ["paranoia", "gmaps"], ["rodri", "nest"], ["javi", "marraqueta"], ["javi", "burger-wall"]]) {
+    const sk = `${fk}-${suf}`;
+    const im = new Image();
+    im._id = sk;
+    im.onload = () => { IMG[sk] = im; };
+    im.onerror = () => {};
+    im.src = `assets/fighters/${fk}/${sk}.png`;
+  }
 
   // Retratos 8-bit oficiales para HUD, selección de luchadores y pantalla Versus
   for (const pk of ["luisluis", "luisluis_frozono", "benja", "ignacioflores", "ignacioflores_karate", "nekevera", "javi", "paputo", "rodri", "inker69", "pux", "paranoia", "simone"]) {
@@ -6006,12 +6015,36 @@
     projectiles = projectiles.filter((p) => (p.life -= dt) > 0);
   }
 
+  const PROJ_SPRITES = { uber: "ignacioflores-uber", gmaps: "paranoia-gmaps", nest: "rodri-nest" };
+
+  // Dibuja un sprite pixel-art centrado en (cx, cy) a escala entera, sin suavizado (look 16-bit nítido)
+  function drawPxSprite(im, cx, cy, sc = 2, flip = false, anchor = "center") {
+    if (!isDrawable(im)) return false;
+    const iw = (im.naturalWidth || im.width) * sc;
+    const ih = (im.naturalHeight || im.height) * sc;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, -iw / 2, anchor === "bottom" ? -ih : -ih / 2, iw, ih);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = prevSmooth;
+    return true;
+  }
+
   function drawProjectiles() {
     for (const p of projectiles) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot || 0);
-      if (p.type === "uber") {
+      if ((p.type === "uber" || p.type === "gmaps" || p.type === "nest") && isDrawable(IMG[PROJ_SPRITES[p.type]])) {
+        // Ícono 16-bit en PNG: se mantiene derecho con un leve bamboleo en vez de girar
+        ctx.rotate(-(p.rot || 0) + Math.sin((p.t || 0) * 14) * 0.14);
+        drawPxSprite(IMG[PROJ_SPRITES[p.type]], 0, 0, 2);
+      } else if (p.type === "marraqueta" && isDrawable(IMG["javi-marraqueta"])) {
+        drawPxSprite(IMG["javi-marraqueta"], 0, 0, 2, p.vx < 0);
+      } else if (p.type === "uber") {
         // Ícono de Uber (Ignacio Flores: Uber a Colón con Málaga)
         ctx.fillStyle = "#0b0b0f";
         ctx.strokeStyle = "#ffffff";
@@ -6792,8 +6825,12 @@
     tone(440, 0.14, "sawtooth", 0.36);
     setTimeout(() => tone(554, 0.22, "sawtooth", 0.36), 85);
     shake(0.28, 10);
-    popText(owner.x, GROUND - owner.y - 310, "¡PASÓ EL AUTO DE PUX! 🚗💨", { size: 34, color: "#ffd23b", life: 1.0 });
-    say(owner, "¡Cuidado cabros que vengo apurado en el auto! 🚗🔑", 1.5);
+    if (owner.def?.key === "javi") {
+      popText(owner.x, GROUND - owner.y - 310, "¡LLEGÓ EL PIPE! 🚗💨", { size: 34, color: "#ff9ae0", life: 1.0 });
+    } else {
+      popText(owner.x, GROUND - owner.y - 310, "¡PASÓ EL AUTO DE PUX! 🚗💨", { size: 34, color: "#ffd23b", life: 1.0 });
+      say(owner, "¡Cuidado cabros que vengo apurado en el auto! 🚗🔑", 1.5);
+    }
   }
 
   function triggerPuxSmokeBomb(owner, dur = 8.5) {
@@ -6846,8 +6883,29 @@
 
   function drawPuxCars() {
     if (!game.puxCars || !game.puxCars.length) return;
-    const carIm = IMG["pux-car"];
     for (const c of game.puxCars) {
+      // Javi: el auto rojo del Pipe (sprite 16-bit); resto: auto de Pux
+      const pipeIm = c.owner?.def?.key === "javi" ? IMG["javi-pipe-car"] : null;
+      if (isDrawable(pipeIm)) {
+        ctx.save();
+        ctx.translate(c.x, GROUND - 8);
+        ctx.scale(c.dir, 1);
+        const pw = (pipeIm.naturalWidth || pipeIm.width) * 3;
+        const ph = (pipeIm.naturalHeight || pipeIm.height) * 3;
+        ctx.fillStyle = "rgba(255, 232, 115, 0.26)";
+        ctx.beginPath();
+        ctx.moveTo(pw * 0.44, -ph * 0.45);
+        ctx.lineTo(pw * 0.44 + 210, -ph * 0.62);
+        ctx.lineTo(pw * 0.44 + 210, -ph * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "rgba(10, 8, 20, 0.35)";
+        ctx.fillRect(-pw * 0.42, -6, pw * 0.84, 10);
+        ctx.restore();
+        drawPxSprite(pipeIm, c.x, GROUND - 4 + (Math.floor(c.t * 30) % 2), 3, c.dir < 0, "bottom");
+        continue;
+      }
+      const carIm = IMG["pux-car"];
       ctx.save();
       // Dibujo en segundo plano (justo sobre la línea de suelo de atrás)
       ctx.translate(c.x, GROUND - 8);
