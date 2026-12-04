@@ -3375,7 +3375,7 @@
   const FICHA_DATA = {
     ignacioflores: {
       name: "IGNACIO PATRICIO FLORES JIMENEZ",
-      short: "IGNA",
+      short: "IGNACIO PATRICIO FLORES JIMENEZ",
       title: '"FRED"',
       style: "balanced",
       voiceProfile: { basePitch: 1.08, baseRate: 1.05, blipFreq: 225 },
@@ -3402,7 +3402,7 @@
     },
     paranoia: {
       name: "RODRIGO PARANOIA",
-      short: "YOYI",
+      short: "RODRIGO PARANOIA",
       title: '"EL HALCÓN DE PERAGALLO"',
       style: "balanced",
       voiceProfile: { basePitch: 0.96, baseRate: 1.04, blipFreq: 195 },
@@ -3537,7 +3537,7 @@
     },
     pux: {
       name: "PUX EL ESCAPARATES",
-      short: "PUX",
+      short: "PUX EL ESCAPARATES",
       title: '"EL SOCIALMEDIA"',
       style: "heavy",
       voiceProfile: { basePitch: 0.86, baseRate: 0.99, blipFreq: 175 },
@@ -8406,8 +8406,13 @@
       p2x = W - 116 - bw;
 
     // Nombres y Corazones de Rondas Ganadas
-    richText(p1.def.short, p1x + 4, 28, 25, { color: p1.def.nameCol, align: "left", stroke: "#1d1430", lw: 5 });
-    richText(p2.def.short, p2x + bw - 4, 28, 25, { color: p2.def.nameCol, align: "right", stroke: "#1d1430", lw: 5 });
+    // Nombres largos (ej. IGNACIO PATRICIO FLORES JIMENEZ) se achican para no chocar con los corazones
+    const hudNameSize = (s) => {
+      const n = String(s || "").length;
+      return n > 18 ? Math.max(14, Math.round((25 * 18) / n)) : 25;
+    };
+    richText(p1.def.short, p1x + 4, 28, hudNameSize(p1.def.short), { color: p1.def.nameCol, align: "left", stroke: "#1d1430", lw: 5 });
+    richText(p2.def.short, p2x + bw - 4, 28, hudNameSize(p2.def.short), { color: p2.def.nameCol, align: "right", stroke: "#1d1430", lw: 5 });
 
     const need = Math.ceil(ROUNDS_TO_WIN / 2);
     for (let i = 0; i < need; i++) {
