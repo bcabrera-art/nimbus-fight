@@ -9567,7 +9567,7 @@
     { label: "VERSUS CPU", mode: 2 },
     { label: "ENTRENAMIENTO", mode: 5 },
     { label: "FREE FOR ALL (SMASH)", mode: 6 },
-    { label: "🔒 NIMBUS KART (PRÓXIMAMENTE)", locked: true },
+    { label: "🏎️ NIMBUS KART (MODO 7)", kart: true },
     { label: "CONTROLES Y TECLADO", scene: "controls" },
     { label: "MANDOS GAMEPAD", scene: "pad" },
     { label: "SECRETOS Y LOGROS", scene: "secrets" },
@@ -10086,6 +10086,12 @@
       const item = MENU_ITEMS[game.menuIdx] || MENU_ITEMS[0];
       if (item.locked) {
         SFX.back();
+      } else if (item.kart) {
+        if (window.NIMBUS_KART) {
+          SFX.select();
+          setScene("kart");
+          window.NIMBUS_KART.enter();
+        } else SFX.back();
       } else if (item.mode === 7) {
         SFX.select();
         game.mode = 7;
@@ -14923,6 +14929,7 @@
       pad: scenePad,
       secrets: sceneSecrets,
       credits: sceneCredits,
+      kart: (d) => (window.NIMBUS_KART ? window.NIMBUS_KART.frame(d) : setScene("menu")),
     };
     let didReset = false;
     ctx.save();
@@ -14946,6 +14953,27 @@
     mouse.moved = false;
 
     requestAnimationFrame(loop);
+  }
+
+  // Modo NIMBUS KART (Mode 7) vive en kart.js; aquí se le pasan las piezas del juego
+  if (window.NIMBUS_KART) {
+    try {
+      window.NIMBUS_KART.init({
+        ctx,
+        keys,
+        pressed,
+        CHARS,
+        ROSTER,
+        isLocked: (k) => isCharLocked(k),
+        isMuted: () => muted,
+        tone,
+        noise,
+        setMusic: (name) => startMusic(name),
+        exit: () => setScene("menu"),
+      });
+    } catch (e) {
+      console.error("NIMBUS KART init:", e);
+    }
   }
 
   window.NIMBUS = {
