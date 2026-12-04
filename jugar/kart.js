@@ -1719,10 +1719,18 @@
   }
 
   /* ---------------- estado del modo ---------------- */
+  const KART_DIFFS = [
+    { short: "50CC", name: "50CC · FÁCIL (PASEO)", col: "#59ff9a", speedScale: 0.90, aiSkill: 0.80 },
+    { short: "100CC", name: "100CC · NORMAL (ARCADE)", col: "#ffd23b", speedScale: 1.00, aiSkill: 0.90 },
+    { short: "150CC", name: "150CC · DIFÍCIL (PRO)", col: "#ff9f3b", speedScale: 1.08, aiSkill: 0.98 },
+    { short: "200CC", name: "200CC · BRUTAL (TURBO)", col: "#ff4a5a", speedScale: 1.16, aiSkill: 1.06 },
+  ];
+
   const K = {
     state: "title", // title | select | race | results
     t: 0,
     menuIdx: 0,
+    diffIdx: 1,
     trackIdx: 0,
     players: 1,
     sel: [0, 1],
@@ -1864,8 +1872,9 @@
   }
 
   function updateKart(k, inp, dt) {
+    const df = KART_DIFFS[K.diffIdx] || KART_DIFFS[1];
     const s = surfAt(k.x, k.y);
-    let maxV = MAXV * (s === 1 ? 0.45 : s === 2 ? 0.93 : 1);
+    let maxV = MAXV * df.speedScale * (s === 1 ? 0.45 : s === 2 ? 0.93 : 1);
     if (!k.human) {
       // dificultad + goma elástica respecto al mejor humano
       const hp = K.bestHumanProg;
@@ -1873,7 +1882,7 @@
       let rb = 1;
       if (gap > 60) rb = 0.9;
       else if (gap < -60) rb = 1.07;
-      maxV *= k.ai.skill * rb;
+      maxV *= (k.ai.skill * (df.aiSkill / 0.93)) * rb;
     }
     if (k.boostT > 0) {
       k.boostT -= dt;
@@ -3431,23 +3440,112 @@
     list.sort((a, b) => b.z - a.z).forEach((it) => (it.o.face !== undefined ? drawSignPlane(V, 0, it.o) : it.o.bldg ? drawBuilding3D(V, 0, it.o) : drawObject3D(V, 0, it.o, it.p)));
     g.imageSmoothingEnabled = false;
     g.drawImage(low, 0, 0, 1280, 720);
-    g.fillStyle = "rgba(12,8,30,0.55)";
+    g.fillStyle = "rgba(14, 10, 34, 0.72)";
     g.fillRect(0, 0, 1280, 720);
     void k;
+  }
+
+  function kartRoundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+
+  function mouseIn(x, y, w, h) {
+    const m = host && host.mouse;
+    return !!(m && m.x >= x && m.x <= x + w && m.y >= y && m.y <= y + h);
   }
 
   function sceneTitle() {
     drawMenuBg();
     const g = host.ctx;
-    txt("NIMBUS KART", 640, 120, 64, "#ffe14a", "center", "#b8202f");
-    txt("MODO 7 · 16-BIT", 640, 186, 16, "#9fe3ff");
+    const m = host && host.mouse;
+
+    // Título estilo Modo Historia Arcade (game.js)
+    txt("NIMBUS KART", 640, 52, 50, "#ffd23b", "center", "#b8202f");
+    txt("GRAN PREMIO · MODO 7 · 16-BIT", 640, 92, 12, "#9fe3ff");
+
+    // Barra de dificultad / cilindrada (homologada con sceneMenu de game.js)
+    const barW = 640;
+    const barX = 640 - barW / 2;
+    const barY = 114;
+    const pillGap = 10;
+    const pillW = (barW - pillGap * 3) / 4;
+    const pillH = 30;
+
+    if (K.menuIdx !== 2) {
+      if (hit("arrowleft", "a") || padHitDir(0, "left")) {
+        K.diffIdx = (K.diffIdx + KART_DIFFS.length - 1) % KART_DIFFS.length;
+        sfx.move();
+      }
+      if (hit("arrowright", "d") || padHitDir(0, "right")) {
+        K.diffIdx = (K.diffIdx + 1) % KART_DIFFS.length;
+        sfx.move();
+      }
+    }
+    if (hit("tab") || padHit(0, "drift")) {
+      K.diffIdx = (K.diffIdx + 1) % KART_DIFFS.length;
+      sfx.move();
+    }
+
+    for (let i = 0; i < KART_DIFFS.length; i++) {
+      const df = KART_DIFFS[i];
+      const px = barX + i * (pillW + pillGap);
+      const active = i === K.diffIdx;
+      const hover = mouseIn(px, barY, pillW, pillH);
+      g.save();
+      kartRoundRect(g, px, barY, pillW, pillH, 8);
+      g.fillStyle = active ? df.col : hover ? "rgba(52, 38, 96, 0.95)" : "rgba(24, 18, 52, 0.9)";
+      g.fill();
+      g.lineWidth = active ? 3 : 1.5;
+      g.strokeStyle = active ? "#ffffff" : df.col;
+      g.stroke();
+      g.restore();
+      txt(df.short, px + pillW / 2, barY + pillH / 2 + 1, 11, active ? "#120c24" : df.col, "center", null);
+      if (m && m.clicked && hover && K.diffIdx !== i) {
+        K.diffIdx = i;
+        sfx.ok();
+      }
+    }
+
+    txt(
+      `CILINDRADA (← → / TAB): ${KART_DIFFS[K.diffIdx].name}`,
+      640,
+      barY + pillH + 18,
+      10,
+      KART_DIFFS[K.diffIdx].col
+    );
+
     const tr = TRACKS[K.trackIdx];
-    const items = ["1 JUGADOR · GRAN PREMIO", "2 JUGADORES · PANTALLA DIVIDIDA", `◀ ${tr.name} ▶`, "VOLVER AL MENÚ"];
+    const items = [
+      { label: "1 JUGADOR · GRAN PREMIO", action: () => startSelect(1) },
+      { label: "2 JUGADORES · PANTALLA DIVIDIDA", action: () => startSelect(2), split: true },
+      { label: `◀ CIRCUITO: ${tr.name} ▶`, action: () => changeTrack(1), isTrack: true },
+      { label: "VOLVER AL MENÚ PRINCIPAL", action: () => exitToGame() },
+    ];
     const changeTrack = (d) => {
       K.trackIdx = (K.trackIdx + d + TRACKS.length) % TRACKS.length;
       sfx.move();
       host.setMusic && host.setMusic(TRACKS[K.trackIdx].music);
     };
+    const startSelect = (players) => {
+      K.players = players;
+      K.state = "select";
+      K.selReady = [false, false];
+      const R = availableRoster();
+      K.sel = [0, Math.min(1, R.length - 1)];
+      sfx.ok();
+      audioInit();
+    };
+
     if (K.menuIdx === 2) {
       if (hit("arrowleft", "a") || padHitDir(0, "left")) changeTrack(-1);
       if (hit("arrowright", "d") || padHitDir(0, "right")) changeTrack(1);
@@ -3460,31 +3558,61 @@
       K.menuIdx = (K.menuIdx + 1) % items.length;
       sfx.move();
     }
-    items.forEach((s, i) => {
-      const y = 270 + i * 64, sel = i === K.menuIdx;
-      const bw = i === 2 ? 760 : 600;
-      g.fillStyle = sel ? "#e8384f" : "rgba(28,20,56,0.9)";
-      g.strokeStyle = sel ? "#ffd23b" : "#3a2d66";
+
+    const startY = 230, rowH = 60;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const y = startY + i * rowH;
+      const bw = it.isTrack ? 760 : 580, bh = 44;
+      const bx = 640 - bw / 2, by = y - bh / 2;
+      if (mouseIn(bx, by, bw, bh) && m && m.moved) {
+        K.menuIdx = i;
+      }
+      const sel = i === K.menuIdx;
+      g.save();
+      kartRoundRect(g, bx, by, bw, bh, 8);
+      g.fillStyle = sel ? "#e8384f" : it.split ? "rgba(42, 24, 82, 0.92)" : "rgba(28, 20, 56, 0.88)";
+      g.fill();
       g.lineWidth = sel ? 4 : 2;
-      g.fillRect(640 - bw / 2, y - 24, bw, 48);
-      g.strokeRect(640 - bw / 2, y - 24, bw, 48);
-      txt(s, 640, y, i === 2 ? (sel ? 15 : 13) : sel ? 18 : 16, sel ? "#ffe14a" : "#fff");
-    });
-    txt(`CIRCUITO ${K.trackIdx + 1}/${TRACKS.length}  ·  ${LAPS} VUELTAS  ·  ← → PARA CAMBIAR`, 640, 540, 12, "#cfc8e8");
-    if (tr.credit) txt(tr.credit, 640, 566, 9, "#9a93b8");
-    txt("ACELERAR W/↑ · FRENAR S/↓ · DOBLAR A D/← → · DERRAPE F/ESPACIO · PODER G", 640, 610, 10, "#9fe3ff");
-    txt("2P: J1 WASD + F derrape + G poder  ·  J2 FLECHAS + K derrape + L poder  ·  MANDO: A gas, B freno, RB derrape, X poder", 640, 640, 9, "#9fe3ff");
-    txt("ENTER / A: ELEGIR  ·  ESC: VOLVER", 640, 690, 10, "#ffffff");
+      g.strokeStyle = sel ? "#ffd23b" : it.split ? "#3ff0ff" : "#3a2d66";
+      g.stroke();
+      g.restore();
+      txt(
+        it.label,
+        640,
+        y + 1,
+        it.isTrack ? (sel ? 15 : 13) : sel ? 18 : 16,
+        sel ? "#ffe14a" : it.split ? "#3ff0ff" : "#ffffff"
+      );
+      if (m && m.clicked && mouseIn(bx, by, bw, bh)) {
+        if (it.isTrack) {
+          changeTrack(m.x < 640 ? -1 : 1);
+        } else {
+          it.action();
+        }
+        return;
+      }
+    }
+
+    // Panel inferior de info del circuito (homologado con footer de game.js)
+    g.save();
+    kartRoundRect(g, 260, 470, 760, 82, 10);
+    g.fillStyle = "rgba(18, 12, 38, 0.86)";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = "#3a2d66";
+    g.stroke();
+    g.restore();
+    txt(`CIRCUITO ${K.trackIdx + 1}/${TRACKS.length}  ·  ${LAPS} VUELTAS  ·  ← → PARA CAMBIAR`, 640, 496, 12, "#ffd23b");
+    if (tr.credit) txt(tr.credit, 640, 526, 9, "#cfc8e8");
+
+    txt("ACELERAR W/↑ · FRENAR S/↓ · DOBLAR A D/← → · DERRAPE F/ESPACIO · PODER G", 640, 594, 10, "#9fe3ff");
+    txt("2P: J1 WASD + F/G · J2 FLECHAS + K/L · MANDO: A gas, B freno, RB derrape, X poder", 640, 624, 9, "#9fe3ff");
+    txt("↑ ↓ O MOUSE: ELEGIR · ← → / TAB: CILINDRADA · ENTER / A: ENTRAR · ESC: VOLVER", 640, 690, 10, "#ffffff");
+
     if (hit("enter", " ") || padHit(0, "gas") || padHit(0, "start")) {
-      if (K.menuIdx === 3) return exitToGame();
-      if (K.menuIdx === 2) return changeTrack(1);
-      K.players = K.menuIdx === 0 ? 1 : 2;
-      K.state = "select";
-      K.selReady = [false, false];
-      const R = availableRoster();
-      K.sel = [0, Math.min(1, R.length - 1)];
-      sfx.ok();
-      audioInit();
+      items[K.menuIdx].action();
+      return;
     }
     if (hit("escape", "backspace") || padHit(0, "back") || padHit(0, "brake")) exitToGame();
   }
@@ -3494,7 +3622,9 @@
     drawMenuBg();
     const g = host.ctx;
     const R = availableRoster();
-    txt("ELIGE TU PILOTO", 640, 60, 32, "#ffe14a", "center", "#b8202f");
+    const df = KART_DIFFS[K.diffIdx] || KART_DIFFS[1];
+    txt("ELIGE TU PILOTO", 640, 48, 34, "#ffd23b", "center", "#b8202f");
+    txt(`${TRACKS[K.trackIdx].name}  ·  ${df.short}`, 640, 84, 11, df.col);
     const cols = 6, cw = 130, chh = 130;
     const gx = 640 - (cols * cw) / 2, gy = 110;
     const move = (slot, dx, dy) => {
@@ -3594,9 +3724,9 @@
   /* ---------------- pausa y resultados ---------------- */
   function scenePause() {
     const g = host.ctx;
-    g.fillStyle = "rgba(10,6,24,0.7)";
+    g.fillStyle = "rgba(10,6,24,0.78)";
     g.fillRect(0, 0, 1280, 720);
-    txt("PAUSA", 640, 220, 48, "#ffe14a");
+    txt("PAUSA", 640, 200, 48, "#ffd23b", "center", "#b8202f");
     const items = ["CONTINUAR", "REINICIAR CARRERA", "SALIR DEL KART"];
     if (hit("arrowup", "w") || padHitDir(0, "up")) {
       K.pauseIdx = (K.pauseIdx + 2) % 3;
@@ -3606,8 +3736,19 @@
       K.pauseIdx = (K.pauseIdx + 1) % 3;
       sfx.move();
     }
-    items.forEach((s, i) => txt(s, 640, 330 + i * 60, i === K.pauseIdx ? 22 : 18, i === K.pauseIdx ? "#ffe14a" : "#ffffff"));
-    txt("ESC / P / START: VOLVER A LA CARRERA", 640, 560, 12, "#b9b0d8");
+    items.forEach((s, i) => {
+      const y = 315 + i * 64, sel = i === K.pauseIdx;
+      g.save();
+      kartRoundRect(g, 640 - 240, y - 22, 480, 44, 8);
+      g.fillStyle = sel ? "#e8384f" : "rgba(28,20,56,0.9)";
+      g.fill();
+      g.lineWidth = sel ? 4 : 2;
+      g.strokeStyle = sel ? "#ffd23b" : "#3a2d66";
+      g.stroke();
+      g.restore();
+      txt(s, 640, y + 1, sel ? 18 : 16, sel ? "#ffe14a" : "#ffffff");
+    });
+    txt("ESC / P / START: VOLVER A LA CARRERA", 640, 560, 12, "#9fe3ff");
     if (K.pauseAt === K.t) return;
     if (hit("enter", " ", "f") || padHit(0, "gas")) {
       sfx.ok();
@@ -3625,8 +3766,9 @@
     const g = host.ctx;
     g.fillStyle = "rgba(10,6,24,0.78)";
     g.fillRect(0, 0, 1280, 720);
-    txt("RESULTADOS", 640, 70, 40, "#ffe14a", "center", "#b8202f");
-    txt(T.def.name, 640, 118, 14, "#9fe3ff");
+    const df = KART_DIFFS[K.diffIdx] || KART_DIFFS[1];
+    txt("RESULTADOS", 640, 70, 40, "#ffd23b", "center", "#b8202f");
+    txt(`${T.def.name}  ·  ${df.short}`, 640, 118, 14, df.col);
     K.results.forEach((r, i) => {
       const y = 170 + i * 52;
       const k = r.k;

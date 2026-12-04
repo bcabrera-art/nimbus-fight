@@ -14963,6 +14963,7 @@
         ctx,
         keys,
         pressed,
+        mouse,
         CHARS,
         ROSTER,
         isLocked: (k) => isCharLocked(k),
