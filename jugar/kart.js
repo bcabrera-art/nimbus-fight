@@ -597,6 +597,8 @@
      Si un luchador no los tiene, se usa el kart generado por código. */
   const KART_ART = {
     ignacioflores: { kartWidth: 8 }, // ancho del kart (vista espalda) en texeles de pista
+    paranoia: { kartWidth: 8 },
+    pux: { kartWidth: 8 },
   };
   const ART_CACHE = {};
   // ángulo 0..8 (pasos de 22.5°: espalda -> perfil derecho -> frente) -> imagen
@@ -1724,7 +1726,7 @@
       g.imageSmoothingEnabled = false;
       g.fillStyle = "rgba(0,0,0,0.35)";
       g.fillRect(px - 70, py + 50, 140, 14);
-      drawKartFrame(g, frames[fi], px, py + 8, 4 * SPR_PX_PER_TEXEL);
+      drawKartFrame(g, frames[fi], px, py + 8, frames[fi].ppt ? frames[fi].ppt * 3 : 4 * SPR_PX_PER_TEXEL);
       txt(host.CHARS[key].name || key, px, py + 90, 14, s === 0 ? "#ff6a6a" : "#59ff9a");
       txt(K.selReady[s] ? "¡LISTO!" : solo ? "ENTER / A: CONFIRMAR" : s === 0 ? "F: CONFIRMAR" : "K / ENTER: CONFIRMAR", px, py + 120, 11, K.selReady[s] ? "#7dff8a" : "#cfc8e8");
     }
@@ -1780,7 +1782,7 @@
       g.fillRect(300, y - 22, 680, 44);
       txt(ord(i + 1), 340, y, 18, i === 0 ? "#ffd23b" : "#fff", "left");
       const fr = kartFrames(k.key)[Math.floor(K.t * 8 + i) % NFRAMES];
-      drawKartFrame(g, fr, 452, y + 14, 1.6 * SPR_PX_PER_TEXEL);
+      drawKartFrame(g, fr, 452, y + 18, fr.ppt ? fr.ppt * 0.85 : 1.6 * SPR_PX_PER_TEXEL);
       txt((k.name.length > 16 ? k.name.slice(0, 16) : k.name) + (k.human ? `  (J${k.slot + 1})` : ""), 500, y, 14, k.human ? "#ffe14a" : "#fff", "left");
       txt(fmtT(r.t), 950, y, 14, "#cfc8e8", "right");
     });
