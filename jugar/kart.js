@@ -2377,15 +2377,22 @@
   // plano vertical entre (x0,y0) y (x1,y1), de altura h0 a h1, con la imagen estirada; en franjas para la perspectiva
   function drawWorldQuad(V, vy, img, x0, y0, x1, y1, h0, h1, strips, shadeA) {
     const W = img.width, H = img.height;
+    const NEAR = 7; // recorte cercano: las franjas pegadas a la cámara no se dibujan (evita polígonos gigantes)
+    // más franjas cuanto más ancho se ve en pantalla (evita escalones y ventanas torcidas de cerca)
+    const e0 = projH(V, vy, x0, y0, h0), e1 = projH(V, vy, x1, y1, h0);
+    if (!e0 && !e1) return false;
+    strips = e0 && e1 ? clamp(Math.ceil(Math.abs(e1.x - e0.x) / 4), strips, 40) : 24;
     const pts = [];
     for (let i = 0; i <= strips; i++) {
       const t = i / strips;
       const x = lerp(x0, x1, t), y = lerp(y0, y1, t);
       const top = projH(V, vy, x, y, h1), bot = projH(V, vy, x, y, h0);
-      if (!top || !bot) return false;
-      pts.push([top, bot]);
+      pts.push(top && bot && top.z >= NEAR ? [top, bot] : null);
     }
+    let any = false;
     for (let i = 0; i < strips; i++) {
+      if (!pts[i] || !pts[i + 1]) continue;
+      any = true;
       const sx = (W * i) / strips, sw = W / strips;
       affine(pts[i][0], pts[i + 1][0], pts[i][1], sw, H);
       lctx.drawImage(img, sx, 0, sw, H, -0.02, 0, sw + 0.35, H);
@@ -2395,7 +2402,7 @@
       }
     }
     resetT();
-    return true;
+    return any;
   }
   // caja rectangular girada (centro x,y; semiejes hx,hy; de altura z0 a z1). faces: { side: img|color, top: img|color }
   function drawCuboid(V, vy, x, y, z0, z1, hx, hy, rot, faces) {
@@ -2411,10 +2418,11 @@
       const nl = Math.hypot(nx, ny) || 1;
       const lit = (nx * L[0] + ny * L[1]) / nl; // -1..1
       const shadeA = clamp(0.28 - lit * 0.26, 0, 0.55);
-      if (faces.side.width) drawWorldQuad(V, vy, faces.side, a[0], a[1], b[0], b[1], z0, z1, 2, shadeA);
+      if (faces.sides) drawWorldQuad(V, vy, faces.sides[i], a[0], a[1], b[0], b[1], z0, z1, 4, shadeA);
+      else if (faces.side.width) drawWorldQuad(V, vy, faces.side, a[0], a[1], b[0], b[1], z0, z1, 2, shadeA);
       else {
         const p = [projH(V, vy, a[0], a[1], z1), projH(V, vy, b[0], b[1], z1), projH(V, vy, b[0], b[1], z0), projH(V, vy, a[0], a[1], z0)];
-        if (p.some((q) => !q)) continue;
+        if (p.some((q) => !q || q.z < 7)) continue;
         lctx.fillStyle = rgbStr(faces.side, 1.15 - shadeA);
         lctx.beginPath();
         p.forEach((q, j) => (j ? lctx.lineTo(q.x, q.y) : lctx.moveTo(q.x, q.y)));
@@ -2423,8 +2431,9 @@
       }
     }
     // tapa superior (se ve porque la cámara va más alta que las cajas)
+    if (z1 >= V.H) return; // la cámara está más baja que el techo: no se ve la tapa
     const t = C.map((q) => projH(V, vy, q[0], q[1], z1));
-    if (t.some((q) => !q)) return;
+    if (t.some((q) => !q || q.z < 7)) return;
     if (faces.top.width) {
       affine(t[0], t[1], t[3], faces.top.width, faces.top.height);
       lctx.drawImage(faces.top, -0.2, -0.2, faces.top.width + 0.4, faces.top.height + 0.4);
@@ -2560,10 +2569,78 @@
     // caja detrás de la fachada
     const cx = o.x - fx * D / 2, cy = o.y - fy * D / 2;
     const zTop = hT * (1 - info.frac);
-    drawCuboid(V, vy, cx, cy, 0, zTop, D / 2 - 0.05, wT / 2 - 0.3, f, { side: info.col.map((v) => v * 0.82), top: info.col.map((v) => v * 0.62) });
+    const tx = bldgTextures(o, info, D, wT - 0.6, zTop);
+    drawCuboid(V, vy, cx, cy, 0, zTop, D / 2 - 0.05, wT / 2 - 0.3, f, { sides: tx.sides, top: tx.roof });
+    // equipos de aire acondicionado / estanque sobre el techo (piezas 3D de verdad)
+    for (const u of tx.units) {
+      const ux2 = cx + fx * u[0] + ux * u[1], uy2 = cy + fy * u[0] + uy * u[1];
+      drawCuboid(V, vy, ux2, uy2, zTop, zTop + u[3], u[2], u[2] * 0.8, f, { side: [150, 156, 166], top: [190, 196, 206] });
+    }
     // fachada (si se ve de frente)
     if (fx * (V.camX - o.x) + fy * (V.camY - o.y) > 0)
       drawWorldQuad(V, vy, img, o.x + ux * wT / 2, o.y + uy * wT / 2, o.x - ux * wT / 2, o.y - uy * wT / 2, 0, hT, 8, 0);
+  }
+
+  // texturas de muro (pisos, ventanas con marco y reflejo, zócalo, cornisa) y de techo (gravilla con pretil)
+  function bldgTextures(o, info, D, W, H) {
+    if (o._tx) return o._tx;
+    const kind = o.kind.replace("lm:", "");
+    const base = info.col;
+    const windows = kind === "school" || kind === "liquidos";
+    let s0 = (o.x * 7 + o.y * 13) | 0;
+    const r = () => ((s0 = (s0 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const wall = (len) => {
+      const w = Math.max(8, Math.round(len * 3)), h = Math.max(8, Math.round(H * 3));
+      return pixelTile(w, h, (x0, y0, put) => {
+        const n = smoothNoise(w, h, 6, (s0 & 255) + 3);
+        const floorH = 15, plinth = 5;
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            let t = 1 + (n[y * w + x] - 0.5) * 0.1 + (BAYER4[y & 3][x & 3] - 0.5) * 0.05;
+            let c = base;
+            if (y < 2) t *= 1.22; // cornisa iluminada
+            else if (y < 4) t *= 0.78; // sombra bajo la cornisa
+            if (y >= h - plinth) t *= 0.7; // zócalo
+            if (!windows) {
+              if (x % 12 === 0) t *= 0.84; // juntas de hormigón
+              if (y % 10 === 0) t *= 0.9;
+            } else {
+              const fy = (y - 4) % floorH;
+              if (fy === floorH - 1 && y < h - plinth) t *= 0.86; // línea de losa
+              const col = x % 10;
+              if (y > 5 && y < h - plinth - 2 && fy >= 3 && fy <= 11 && col >= 2 && col <= 7) {
+                // ventana: marco claro, vidrio con reflejo diagonal y alféizar oscuro
+                if (fy === 3 || col === 2 || col === 7) c = [226, 228, 232], t = 1;
+                else {
+                  const refl = ((x + fy) % 9) < 2;
+                  c = fy < 7 ? [120, 168, 214] : [62, 92, 140];
+                  if (refl) c = [200, 226, 246];
+                  t = 1;
+                }
+                if (fy === 11) (c = [70, 64, 70]), (t = 1);
+              }
+            }
+            put(x, y, shade(c, t));
+          }
+      });
+    };
+    const sides = [wall(D), wall(W), wall(D), wall(W)];
+    const roof = pixelTile(Math.max(8, Math.round(D * 3)), Math.max(8, Math.round(W * 3)), (x0, y0, put) => {
+      const w = Math.max(8, Math.round(D * 3)), h = Math.max(8, Math.round(W * 3));
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const edge = x < 3 || y < 3 || x >= w - 3 || y >= h - 3;
+          const g = 0.92 + r() * 0.12;
+          put(x, y, edge ? shade(base, x < 2 || y < 2 ? 1.12 : 0.95) : shade([128, 126, 124], g + (BAYER4[y & 3][x & 3] - 0.5) * 0.06));
+        }
+    });
+    const units = [];
+    if (windows) {
+      const nu = kind === "school" ? 3 : 1;
+      for (let i = 0; i < nu; i++) units.push([(r() - 0.5) * D * 0.5, (r() - 0.5) * W * 0.6, 1.6 + r() * 1.2, 1.6 + r() * 1.4]);
+    }
+    o._tx = { sides, roof, units };
+    return o._tx;
   }
 
   function backOf(key) {
@@ -2757,7 +2834,7 @@
       if (p.sx < -90 || p.sx > LW + 90) continue;
       if (o.face !== undefined) list.push({ z: p.z, draw: () => drawSignPlane(V, vy, o) });
       else if (o.bldg) list.push({ z: p.z, draw: () => drawBuilding3D(V, vy, o) });
-      else list.push({ z: p.z, draw: () => drawObj(o, p, vy) });
+      else list.push({ z: p.z, draw: () => drawObject3D(V, vy, o, p) });
     }
     addFinishArch(V, vy, list);
     for (const k of K.karts) {
@@ -2798,6 +2875,134 @@
     lctx.clip();
     for (const it of list) it.draw();
     lctx.restore();
+  }
+
+  /* ---------- vegetación y faroles en 3D ---------- */
+  const LIGHT = [-0.62, -0.78];
+  // esferas de follaje pre-dibujadas con 5 posiciones de la luz (de izquierda a derecha en pantalla)
+  const PUFF = {};
+  function puffSprites(kind) {
+    if (PUFF[kind]) return PUFF[kind];
+    const tones = kind === "pine" ? ["#0f3a22", "#18522f", "#226d3e", "#33904f", "#5fbf6f"] : ["#1b4d24", "#28682d", "#38873a", "#55a845", "#8fd062"];
+    const out = [];
+    for (let v = 0; v < 5; v++) {
+      const lx = -1 + v * 0.5; // -1 luz desde la izquierda .. 1 desde la derecha
+      let s0 = 4242 + v;
+      const r = () => ((s0 = (s0 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+      const S = 22, c = S / 2;
+      const img = tileCanvas(S, S, (q) => {
+        // borde irregular de hojas
+        const bump = [];
+        for (let i = 0; i < 16; i++) bump.push(0.82 + r() * 0.2);
+        for (let y = 0; y < S; y++)
+          for (let x = 0; x < S; x++) {
+            const dx = (x + 0.5 - c) / (c - 1), dy = (y + 0.5 - c) / (c - 1);
+            const ang = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+            const bi = ((ang / TAU + 1) * 16) | 0;
+            if (d > bump[bi % 16]) continue;
+            const nz = Math.sqrt(Math.max(0, 1 - d * d));
+            let l = dx * lx * 0.7 - dy * 0.75 + nz * 0.55 - 0.25;
+            l += (BAYER4[y & 3][x & 3] - 0.5) * 0.45 + (r() - 0.5) * 0.35;
+            // racimos de hojas: pequeños brillos y huecos oscuros
+            if (r() < 0.06) l += 0.5;
+            if (r() < 0.05) l -= 0.6;
+            const ti = l > 0.75 ? 4 : l > 0.35 ? 3 : l > -0.05 ? 2 : l > -0.45 ? 1 : 0;
+            q.fillStyle = tones[ti];
+            q.fillRect(x, y, 1, 1);
+          }
+      });
+      out.push(crisp(img, [14, 28, 18]));
+    }
+    PUFF[kind] = out;
+    return out;
+  }
+  // forma de cada copa: [dx, dy, altura, radio] en texeles
+  const TREE_PUFFS = [
+    [0, 0, 19, 5.4], [3.6, 0.6, 15.5, 4.2], [-3.4, -0.8, 15.8, 4.3], [0.8, 3.4, 15, 4], [-0.6, -3.5, 15.2, 4.1],
+    [2.4, 2.2, 21.5, 3.6], [-2.2, 1.8, 21, 3.4], [0.4, -2.4, 22.5, 3.3], [0, 0, 25, 3],
+  ];
+  function lightVariant(V) {
+    const lx = LIGHT[0] * V.rx + LIGHT[1] * V.ry; // luz proyectada al eje horizontal de la pantalla
+    return clamp(Math.round((lx + 1) * 2), 0, 4);
+  }
+  function drawObject3D(V, vy, o, p) {
+    if (o.kind === "tree") return drawTree3D(V, vy, o, p);
+    if (o.kind === "tree2") return drawPine3D(V, vy, o, p);
+    if (o.kind === "lamp") return drawLamp3D(V, vy, o, p);
+    return drawObj(o, p, vy);
+  }
+  function drawTree3D(V, vy, o, p) {
+    if (p.z > 340) return drawObj(o, p, vy); // a lo lejos basta el dibujo plano
+    if (o.rot === undefined) {
+      o.rot = ((o.x * 12.9898 + o.y * 78.233) % TAU + TAU) % TAU;
+      o.scl = 0.85 + (((o.x * 3.7 + o.y * 1.3) % 1) + 1) % 1 * 0.35;
+    }
+    const k = o.scl;
+    groundShadow(p, vy, 6.2 * k, 0.3);
+    drawCuboid(V, vy, o.x, o.y, 0, 13 * k, 0.9 * k, 0.9 * k, o.rot, { side: [104, 70, 40], top: [80, 52, 30] });
+    const spr = puffSprites("leaf")[lightVariant(V)];
+    const c = Math.cos(o.rot), sn = Math.sin(o.rot);
+    const pts = [];
+    for (const [dx, dy, h, r] of TREE_PUFFS) {
+      const wx = o.x + (dx * c - dy * sn) * k, wy = o.y + (dx * sn + dy * c) * k;
+      const q = projH(V, vy, wx, wy, h * k);
+      if (q) pts.push([q, r * k]);
+    }
+    pts.sort((a, b) => b[0].z - a[0].z);
+    for (const [q, r] of pts) {
+      const d = 2 * r * q.s;
+      lctx.drawImage(spr, q.x - d / 2, q.y - d / 2, d, d);
+    }
+  }
+  function drawPine3D(V, vy, o, p) {
+    if (p.z > 340) return drawObj(o, p, vy);
+    if (o.scl === undefined) o.scl = 0.85 + (((o.x * 2.3 + o.y * 5.1) % 1) + 1) % 1 * 0.4;
+    const k = o.scl;
+    groundShadow(p, vy, 5.2 * k, 0.3);
+    drawCuboid(V, vy, o.x, o.y, 0, 9 * k, 0.8 * k, 0.8 * k, 0.5, { side: [92, 60, 34], top: [70, 46, 26] });
+    const lx = LIGHT[0] * V.rx + LIGHT[1] * V.ry;
+    const tiers = [[6, 16, 5.6], [11, 21, 4.6], [16, 26, 3.6], [21, 31, 2.5]];
+    for (const [h0, h1, r] of tiers) {
+      const b = projH(V, vy, o.x, o.y, h0 * k), a = projH(V, vy, o.x, o.y, h1 * k);
+      if (!a || !b) return;
+      const rx = r * k * b.s, ry = Math.max(0.6, rx * (V.H - h0 * k) / b.z);
+      // bandas duras de color (pixel-art) según de qué lado viene la luz
+      const g = lctx.createLinearGradient(b.x - rx, 0, b.x + rx, 0);
+      const L0 = lx < 0 ? "#4fae62" : "#16502c", L1 = "#247a42", L2 = lx < 0 ? "#16502c" : "#4fae62";
+      g.addColorStop(0, L0);
+      g.addColorStop(0.3, L0);
+      g.addColorStop(0.31, L1);
+      g.addColorStop(0.69, L1);
+      g.addColorStop(0.7, L2);
+      g.addColorStop(1, L2);
+      lctx.fillStyle = g;
+      lctx.beginPath();
+      lctx.moveTo(a.x, a.y);
+      lctx.lineTo(b.x + rx, b.y);
+      lctx.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI);
+      lctx.closePath();
+      lctx.fill();
+      // borde inferior en sombra (las ramas de abajo quedan a la sombra del piso de arriba)
+      lctx.strokeStyle = "rgba(8,30,16,0.55)";
+      lctx.lineWidth = Math.max(0.5, rx * 0.12);
+      lctx.beginPath();
+      lctx.ellipse(b.x, b.y, rx * 0.97, ry, 0, 0.1, Math.PI - 0.1);
+      lctx.stroke();
+    }
+  }
+  function drawLamp3D(V, vy, o, p) {
+    if (p.z > 340) return drawObj(o, p, vy);
+    groundShadow(p, vy, 1.8, 0.28);
+    drawCuboid(V, vy, o.x, o.y, 0, 1.2, 1.1, 1.1, 0.3, { side: [58, 64, 76], top: [80, 88, 102] });
+    drawCuboid(V, vy, o.x, o.y, 1.2, 23, 0.42, 0.42, 0.3, { side: [104, 112, 128], top: [140, 148, 164] });
+    drawCuboid(V, vy, o.x, o.y, 23, 25, 1.7, 1.1, 0.3, { side: [52, 58, 70], top: [74, 80, 94] });
+    const g = projH(V, vy, o.x, o.y, 22.6);
+    if (g) {
+      lctx.fillStyle = "rgba(255,233,160,0.95)";
+      lctx.beginPath();
+      lctx.ellipse(g.x, g.y, Math.max(1, 1.4 * g.s), Math.max(0.5, 0.45 * g.s), 0, 0, TAU);
+      lctx.fill();
+    }
   }
 
   function drawObj(o, p, vy) {
@@ -2991,7 +3196,7 @@
       const p = project(V, o.x, o.y);
       if (p && p.z < 500 && p.sx > -40 && p.sx < LW + 40) list.push({ z: p.z, o, p });
     }
-    list.sort((a, b) => b.z - a.z).forEach((it) => drawObj(it.o, it.p, 0));
+    list.sort((a, b) => b.z - a.z).forEach((it) => (it.o.face !== undefined ? drawSignPlane(V, 0, it.o) : it.o.bldg ? drawBuilding3D(V, 0, it.o) : drawObject3D(V, 0, it.o, it.p)));
     g.imageSmoothingEnabled = false;
     g.drawImage(low, 0, 0, 1280, 720);
     g.fillStyle = "rgba(12,8,30,0.55)";
