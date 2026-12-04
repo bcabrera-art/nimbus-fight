@@ -11,8 +11,8 @@
 
   const LW = 320,
     LH = 180,
-    MAP = 1024,
     SCALE = 4; // 320x180 -> 1280x720
+  let MAP = 1024; // lado del mapa de la pista en texeles (cada circuito puede pedir otro)
   const TAU = Math.PI * 2;
   const MAXV = 118; // texeles/seg a tope
   const LAPS = 3;
@@ -78,6 +78,51 @@
         road: [112, 112, 124], roadN: 14, curbA: [232, 56, 79], curbB: [244, 244, 244],
         sidewalk: [206, 196, 176], sky: [96, 170, 240], skyTop: [48, 110, 214], haze: [190, 220, 245],
         flowers: [[255, 210, 59], [255, 120, 160], [250, 250, 250]],
+      },
+    },
+    {
+      // Trazado real de Las Condes tomado de OpenStreetMap (© OpenStreetMap contributors, ODbL),
+      // simplificado y escalado (~0,77 texeles por metro). Sentido horario visto desde arriba:
+      // Colegio San Juan Evangelista (Martín de Zamora) → Bello Horizonte → Av. Cristóbal Colón
+      // (pasando por Líquidos) → Rotonda Atenas / paso sobre nivel → Av. Tomás Moro → Av. Francisco
+      // Bilbao → Av. Manquehue Sur (Roberto Peragallo, placita del bandejón) → Martín de Zamora → meta.
+      id: "sanjuan",
+      name: "CIRCUITO SAN JUAN · LAS CONDES",
+      credit: "Trazado de calles reales: © OpenStreetMap contributors",
+      music: "stage_sanjuan",
+      stageImg: "assets/stages/sanjuan/sanjuan.png", // (no se usa: el horizonte se dibuja con la cordillera)
+      width: 52,
+      map: 1536,
+      city: true,
+      pts: [
+        [476, 86], [509, 86], [556, 96], [582, 135], [564, 228], [590, 268], [681, 287], [772, 305], [862, 324],
+        [953, 343], [1044, 361], [1135, 380], [1182, 395], [1195, 402], [1204, 444], [1190, 540], [1176, 637],
+        [1162, 734], [1148, 831], [1134, 927], [1127, 995], [1121, 1091], [1114, 1188], [1108, 1285], [1102, 1381],
+        [1066, 1417], [971, 1422], [876, 1428], [781, 1433], [687, 1438], [592, 1443], [497, 1449], [402, 1454],
+        [362, 1443], [357, 1429], [360, 1383], [375, 1330], [390, 1277], [400, 1210], [405, 1105], [413, 1048],
+        [421, 1025], [425, 968], [417, 887], [409, 807], [401, 726], [398, 658], [398, 566], [398, 473],
+        [398, 381], [388, 314], [362, 226], [337, 139], [360, 100], [443, 86],
+      ],
+      boosts: [0.2, 0.42, 0.63, 0.84],
+      // hitos: near = punto real (mapa) junto al que se planta, off = distancia extra desde el borde
+      landmarks: [
+        { kind: "school", near: [467, 165], off: 66 },
+        { kind: "liquidos", near: [573, 248], off: 26 },
+        { kind: "overpass", near: [1240, 372], off: 40 },
+        { kind: "plaza", near: [382, 402], off: 24 },
+        { kind: "sign", text: "AV. CRISTÓBAL COLÓN", near: [640, 260], off: 12 },
+        { kind: "sign", text: "ROTONDA ATENAS", near: [1230, 420], off: 12 },
+        { kind: "sign", text: "AV. TOMÁS MORO", near: [1210, 600], off: 12 },
+        { kind: "sign", text: "AV. FRANCISCO BILBAO", near: [1000, 1460], off: 12 },
+        { kind: "sign", text: "AV. MANQUEHUE SUR", near: [430, 1300], off: 12 },
+        { kind: "sign", text: "ROBERTO PERAGALLO", near: [430, 782], off: 12 },
+        { kind: "sign", text: "MARTÍN DE ZAMORA", near: [420, 60], off: 12 },
+      ],
+      pal: {
+        grassA: [178, 174, 166], grassB: [164, 160, 152], hedgeA: [92, 88, 96], hedgeB: [80, 76, 84],
+        road: [96, 98, 108], roadN: 12, curbA: [236, 196, 40], curbB: [236, 236, 230],
+        sidewalk: [214, 208, 196], sky: [120, 186, 240], skyTop: [60, 130, 220], haze: [200, 226, 245],
+        flowers: [[90, 160, 70], [70, 140, 60], [110, 176, 84]],
       },
     },
   ];
@@ -151,6 +196,7 @@
 
   function buildTrack(def) {
     T.def = def;
+    MAP = def.map || 1024;
     seed = 4242;
     const raw = catmull(def.pts, 24);
     const pts = resample(raw, 4);
@@ -196,6 +242,7 @@
     });
     g.fillStyle = g.createPattern(hedge, "repeat");
     g.fillRect(0, 0, MAP, MAP);
+    if (def.city) paintCityBlocks(g);
     g.lineJoin = g.lineCap = "round";
     // franja de pasto (zona lenta)
     pathOn(g);
@@ -343,6 +390,7 @@
 
     /* --- objetos (árboles y faroles) --- */
     T.objects = [];
+    placeLandmarks(def);
     for (let i = 0; i < 150; i++) {
       const k = (rnd() * T.n) | 0;
       const side = rnd() < 0.5 ? -1 : 1;
@@ -362,7 +410,7 @@
           }
         }
       if (bad) continue;
-      if (T.objects.some((o) => Math.hypot(o.x - x, o.y - y) < 14)) continue;
+      if (T.objects.some((o) => Math.hypot(o.x - x, o.y - y) < (o.big || 14))) continue;
       T.objects.push({ x, y, kind: lamp ? "lamp" : rnd() < 0.5 ? "tree" : "tree2", r: lamp ? 1.5 : 3.5 });
     }
     // árboles también en el muro de seto (para dar volumen al borde)
@@ -375,7 +423,7 @@
         if (s === 1) nearGrass = true;
       }
       if (!nearGrass) continue;
-      if (T.objects.some((o) => Math.hypot(o.x - x, o.y - y) < 16)) continue;
+      if (T.objects.some((o) => Math.hypot(o.x - x, o.y - y) < (o.big || 16))) continue;
       T.objects.push({ x, y, kind: "tree", r: 0 });
     }
 
@@ -402,8 +450,139 @@
     buildPanorama(def);
   }
 
+  // manzanas de ciudad vistas desde arriba: techos de distintos colores separados por pasajes
+  function paintCityBlocks(g) {
+    g.fillStyle = "#4a4852";
+    g.fillRect(0, 0, MAP, MAP);
+    const roofs = [[168, 84, 60], [150, 72, 54], [190, 182, 168], [140, 140, 150], [120, 124, 136], [206, 196, 170], [96, 120, 92], [176, 150, 120]];
+    const cell = 64;
+    for (let by = 0; by < MAP; by += cell)
+      for (let bx = 0; bx < MAP; bx += cell) {
+        // cada manzana se parte en 1–4 lotes
+        const split = rnd() < 0.5 ? 1 : 2, splitY = rnd() < 0.5 ? 1 : 2;
+        const lw = (cell - 8) / split, lh = (cell - 8) / splitY;
+        for (let j = 0; j < splitY; j++)
+          for (let i = 0; i < split; i++) {
+            const x = bx + 4 + i * lw, y = by + 4 + j * lh;
+            const c = roofs[(rnd() * roofs.length) | 0];
+            if (rnd() < 0.18) {
+              // patio con pasto y un árbol visto desde arriba
+              g.fillStyle = rgbStr([84, 140, 64]);
+              g.fillRect(x + 1, y + 1, lw - 2, lh - 2);
+              g.fillStyle = rgbStr([46, 104, 44]);
+              g.beginPath();
+              g.arc(x + lw / 2, y + lh / 2, Math.min(lw, lh) * 0.3, 0, TAU);
+              g.fill();
+              continue;
+            }
+            g.fillStyle = rgbStr(c, 0.62);
+            g.fillRect(x + 1, y + 2, lw - 2, lh - 2);
+            g.fillStyle = rgbStr(c);
+            g.fillRect(x + 1, y + 1, lw - 3, lh - 3);
+            // cumbrera / textura del techo
+            g.fillStyle = rgbStr(c, 0.85);
+            if (lw > lh) g.fillRect(x + 2, y + lh / 2 - 1, lw - 5, 2);
+            else g.fillRect(x + lw / 2 - 1, y + 2, 2, lh - 5);
+            for (let k = 0; k < 6; k++) {
+              g.fillStyle = rgbStr(c, 0.9 + rnd() * 0.2);
+              g.fillRect((x + 2 + rnd() * (lw - 6)) | 0, (y + 2 + rnd() * (lh - 6)) | 0, 2, 2);
+            }
+          }
+      }
+  }
+
+  // hitos del circuito real: se plantan al costado de la pista más cercano al punto indicado
+  function placeLandmarks(def) {
+    if (!def.landmarks) return;
+    const Wd = def.width;
+    for (const L of def.landmarks) {
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < T.n; i++) {
+        const d = (T.cx[i] - L.near[0]) ** 2 + (T.cy[i] - L.near[1]) ** 2;
+        if (d < bd) {
+          bd = d;
+          bi = i;
+        }
+      }
+      const a = T.ca[bi];
+      const nx = -Math.sin(a), ny = Math.cos(a); // normal (lado derecho del sentido de marcha)
+      const side = (L.near[0] - T.cx[bi]) * nx + (L.near[1] - T.cy[bi]) * ny >= 0 ? 1 : -1;
+      const spr = landmarkSprite(L);
+      const off = Wd * 0.5 + 14 + L.off;
+      T.objects.push({
+        x: T.cx[bi] + nx * side * off,
+        y: T.cy[bi] + ny * side * off,
+        kind: spr,
+        r: L.kind === "sign" ? 1.5 : 6,
+        big: L.kind === "sign" ? 18 : 46,
+      });
+    }
+  }
+
+  // horizonte de ciudad: la cordillera de los Andes al oriente (x del mapa = este) y edificios de Las Condes
+  function paintCityPano(q, w, h) {
+    seed = 31337;
+    // cordillera: más alta hacia el este (x=0 del panorama = mirando al este)
+    const ridge = [];
+    for (let x = 0; x < w; x++) {
+      const a = (x / w) * TAU;
+      const east = Math.max(0, Math.cos(a)) ** 0.7;
+      const r = Math.sin(a * 7) * 4 + Math.sin(a * 13 + 1) * 3 + Math.sin(a * 29 + 2) * 1.5 + Math.abs(Math.sin(a * 5)) * 5;
+      ridge.push(h - 16 - east * 16 - r * (0.3 + east * 0.6));
+    }
+    for (let x = 0; x < w; x++) {
+      const top = Math.round(ridge[x]);
+      q.fillStyle = "#7f8fae";
+      q.fillRect(x, top, 1, h - top);
+      // sombra en las laderas
+      if (ridge[(x + 1) % w] < ridge[x]) {
+        q.fillStyle = "#6c7b9a";
+        q.fillRect(x, top + 2, 1, h - top);
+      }
+      // nieve en las cumbres altas
+      const snow = h - 36 - top;
+      if (snow > 0) {
+        q.fillStyle = "#f2f6fb";
+        q.fillRect(x, top, 1, Math.min(4, snow * 0.5 + 1));
+      }
+    }
+    // edificios
+    const cols = [[196, 190, 178], [168, 172, 182], [150, 156, 170], [210, 204, 186], [120, 130, 148]];
+    let x = 0;
+    while (x < w - 8) {
+      const bw = 10 + ((rnd() * 22) | 0);
+      if (x + bw > w) break;
+      const tall = rnd() < 0.25;
+      const bh = tall ? 26 + rnd() * 18 : 8 + rnd() * 14;
+      const c = cols[(rnd() * cols.length) | 0];
+      const y0 = Math.round(h - bh);
+      q.fillStyle = rgbStr(c, 0.8);
+      q.fillRect(x, y0, bw, h - y0);
+      q.fillStyle = rgbStr(c);
+      q.fillRect(x, y0, bw - 2, h - y0);
+      q.fillStyle = tall ? "#5b7fa8" : "#6c7486";
+      for (let yy = y0 + 3; yy < h - 3; yy += 4)
+        for (let xx = x + 2; xx < x + bw - 3; xx += 3) q.fillRect(xx, yy, 1, 2);
+      x += bw + ((rnd() * 10) | 0);
+    }
+    // copas de árboles en primer plano
+    for (let i = 0; i < 160; i++) {
+      const tx = (rnd() * w) | 0, r = 3 + rnd() * 4;
+      q.fillStyle = rnd() < 0.5 ? "#2f7d32" : "#3f8f3a";
+      q.beginPath();
+      q.arc(tx, h - 1, r, 0, TAU);
+      q.fill();
+    }
+  }
+
   function buildPanorama(def) {
     const P = def.pal;
+    if (def.city) {
+      T.panoH = 56;
+      T.pano = tileCanvas(T.panoW, T.panoH, (q) => paintCityPano(q, T.panoW, T.panoH));
+      T.skyCol = P.sky;
+      return;
+    }
     T.panoH = 64;
     T.pano = tileCanvas(T.panoW, T.panoH, (q) => {
       // silueta de reserva mientras carga la imagen
@@ -539,6 +718,178 @@
       })
     );
     OBJ_SPR.size = { tree: 26, tree2: 30, lamp: 26 }; // alto en texeles
+  }
+
+  /* ---------------- sprites: hitos del circuito real ---------------- */
+  const PIX_FONT = "'Press Start 2P', monospace";
+  function landmarkSprite(L) {
+    const key = L.kind === "sign" ? "sign:" + L.text : "lm:" + L.kind;
+    if (OBJ_SPR[key]) return key;
+    let c, h;
+    const R = (q, col, x, y, w, hh) => {
+      q.fillStyle = col;
+      q.fillRect(x, y, w, hh);
+    };
+    if (L.kind === "school") {
+      // Colegio San Juan Evangelista: edificio blanco, techo de madera en ola, balcones azules
+      h = 74;
+      c = tileCanvas(124, 84, (q) => {
+        R(q, "#d9d4c4", 4, 30, 42, 54); // ala izquierda
+        R(q, "#efeadb", 6, 30, 38, 52);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) R(q, "#3f6fa8", 10 + k * 11, 36 + r * 14, 7, 7);
+        R(q, "#e9e4d6", 42, 22, 44, 62); // cuerpo central
+        R(q, "#2d6fd6", 46, 42, 34, 4); // balcones azules
+        R(q, "#2d6fd6", 46, 54, 34, 4);
+        R(q, "#8fc4ea", 48, 30, 30, 10);
+        R(q, "#8fc4ea", 48, 47, 30, 6);
+        R(q, "#5aa0d8", 54, 64, 18, 20); // acceso vidriado
+        R(q, "#2a4f7a", 62, 64, 2, 20);
+        R(q, "#ddd6c2", 84, 28, 36, 56); // ala derecha
+        R(q, "#f4efe2", 86, 28, 32, 54);
+        for (let k = 0; k < 3; k++) {
+          q.fillStyle = "#3b4150";
+          q.beginPath();
+          q.arc(92 + k * 10, 70, 3.5, 0, TAU);
+          q.fill();
+        }
+        for (let k = 0; k < 3; k++) R(q, "#3f6fa8", 89 + k * 10, 38, 6, 12);
+        // techo de madera en ola
+        q.fillStyle = "#8a4f2a";
+        q.beginPath();
+        q.moveTo(34, 26);
+        q.lineTo(58, 6);
+        q.lineTo(122, 20);
+        q.lineTo(122, 26);
+        q.lineTo(60, 14);
+        q.lineTo(40, 30);
+        q.closePath();
+        q.fill();
+        q.fillStyle = "#b9743f";
+        q.beginPath();
+        q.moveTo(36, 26);
+        q.lineTo(58, 8);
+        q.lineTo(120, 21);
+        q.lineTo(60, 11);
+        q.closePath();
+        q.fill();
+        // letrero
+        R(q, "#1d3f8a", 88, 56, 30, 9);
+        q.font = `4px ${PIX_FONT}`;
+        q.fillStyle = "#fff";
+        q.textBaseline = "top";
+        q.fillText("SAN JUAN", 89, 58);
+        R(q, "#6b6b6b", 0, 82, 124, 2); // vereda
+      });
+    } else if (L.kind === "liquidos") {
+      // botillería de esquina con letrero blanco
+      h = 46;
+      c = tileCanvas(80, 60, (q) => {
+        R(q, "#2b2b33", 2, 14, 76, 46);
+        R(q, "#3a3a44", 2, 14, 76, 3);
+        R(q, "#f4f4f4", 10, 4, 60, 14);
+        R(q, "#1a1a1a", 10, 17, 60, 2);
+        q.font = `8px ${PIX_FONT}`;
+        q.fillStyle = "#111";
+        q.textBaseline = "top";
+        q.textAlign = "center";
+        q.fillText("LÍQUIDOS", 40, 7);
+        R(q, "#ffd98a", 8, 26, 26, 22); // vitrina iluminada
+        R(q, "#ffd98a", 46, 26, 26, 22);
+        const bott = ["#2f8a3a", "#7a1f2a", "#c9a227", "#3a5fa0", "#d9d9d9"];
+        for (let r = 0; r < 2; r++)
+          for (let k = 0; k < 6; k++) {
+            R(q, bott[(k + r * 2) % bott.length], 10 + k * 4, 30 + r * 9, 2, 6);
+            R(q, bott[(k + r * 3 + 1) % bott.length], 48 + k * 4, 30 + r * 9, 2, 6);
+          }
+        R(q, "#6fa8c8", 35, 30, 10, 30); // puerta
+        R(q, "#1c1c22", 39, 30, 2, 30);
+      });
+    } else if (L.kind === "overpass") {
+      // paso sobre nivel de Av. Colón en la Rotonda Atenas
+      h = 50;
+      c = tileCanvas(140, 64, (q) => {
+        for (const x of [14, 66, 118]) {
+          R(q, "#9a9aa2", x, 22, 10, 42);
+          R(q, "#c2c2c8", x, 22, 3, 42);
+        }
+        R(q, "#7e7e88", 0, 18, 140, 6); // sombra bajo el tablero
+        R(q, "#c8c8cc", 0, 8, 140, 11); // tablero
+        R(q, "#e2e2e6", 0, 8, 140, 3);
+        for (let x = 0; x < 140; x += 6) R(q, "#6a6a74", x, 2, 2, 7); // baranda
+        R(q, "#6a6a74", 0, 2, 140, 2);
+        R(q, "#1f7a4a", 34, 26, 72, 18); // letrero verde
+        R(q, "#ffffff", 35, 27, 70, 1);
+        q.font = `8px ${PIX_FONT}`;
+        q.fillStyle = "#fff";
+        q.textBaseline = "top";
+        q.textAlign = "center";
+        q.fillText("ATENAS", 70, 31);
+      });
+    } else if (L.kind === "plaza") {
+      // placita del bandejón de Manquehue
+      h = 44;
+      c = tileCanvas(84, 60, (q) => {
+        q.fillStyle = "#5e9e48";
+        q.beginPath();
+        q.ellipse(42, 54, 40, 6, 0, 0, TAU);
+        q.fill();
+        R(q, "#6b4426", 52, 22, 5, 32);
+        for (const [x, y, r] of [[54, 16, 14], [44, 22, 9], [64, 22, 9], [54, 6, 8]]) {
+          q.fillStyle = "#2f7d32";
+          q.beginPath();
+          q.arc(x, y, r, 0, TAU);
+          q.fill();
+        }
+        for (let i = 0; i < 50; i++) R(q, rnd() < 0.5 ? "#4caf50" : "#256b29", (42 + rnd() * 24) | 0, (4 + rnd() * 26) | 0, 2, 2);
+        R(q, "#8a5a32", 10, 44, 26, 3); // banca
+        R(q, "#8a5a32", 10, 39, 26, 2);
+        R(q, "#3a3a3a", 12, 47, 2, 5);
+        R(q, "#3a3a3a", 32, 47, 2, 5);
+        R(q, "#a0a0a8", 66, 46, 14, 6); // pileta
+        R(q, "#7fc8f0", 68, 46, 10, 3);
+        R(q, "#1f7a4a", 4, 18, 34, 12); // letrero
+        q.font = `4px ${PIX_FONT}`;
+        q.fillStyle = "#fff";
+        q.textBaseline = "top";
+        q.fillText("PLACITA", 6, 20);
+        q.fillText("MANQUEHUE", 4, 25);
+        R(q, "#5d6470", 20, 30, 2, 14);
+      });
+    } else {
+      // letrero de calle: placa verde con letras blancas en un poste
+      const lines = L.text.length > 10 ? splitSign(L.text) : [L.text];
+      const tw = Math.max(...lines.map((t) => t.length)) * 8 + 8;
+      const ph = lines.length * 10 + 4;
+      const H = ph + 40;
+      h = 22 + lines.length * 4;
+      c = tileCanvas(tw, H, (q) => {
+        R(q, "#5d6470", tw / 2 - 1, ph, 3, H - ph);
+        R(q, "#8b93a6", tw / 2 - 1, ph, 1, H - ph);
+        R(q, "#ffffff", 0, 0, tw, ph);
+        R(q, "#1f7a4a", 1, 1, tw - 2, ph - 2);
+        q.font = `8px ${PIX_FONT}`;
+        q.fillStyle = "#fff";
+        q.textBaseline = "top";
+        q.textAlign = "center";
+        lines.forEach((t, i) => q.fillText(t, tw / 2, 3 + i * 10));
+      });
+    }
+    OBJ_SPR[key] = crisp(c);
+    OBJ_SPR.size[key] = h;
+    return key;
+  }
+  function splitSign(t) {
+    const w = t.split(" ");
+    let best = [t], bd = Infinity;
+    for (let i = 1; i < w.length; i++) {
+      const a = w.slice(0, i).join(" "), b = w.slice(i).join(" ");
+      const d = Math.max(a.length, b.length);
+      if (d < bd) {
+        bd = d;
+        best = [a, b];
+      }
+    }
+    return best;
   }
 
   /* ---------------- sprites: karts 16-bit en 16 ángulos ---------------- */
@@ -907,6 +1258,7 @@
     state: "title", // title | select | race | results
     t: 0,
     menuIdx: 0,
+    trackIdx: 0,
     players: 1,
     sel: [0, 1],
     selReady: [false, false],
@@ -990,7 +1342,7 @@
 
   let builtFor = null;
   function buildTrackIfNeeded() {
-    const def = TRACKS[0];
+    const def = TRACKS[K.trackIdx] || TRACKS[0];
     if (builtFor === def.id) return;
     buildTrack(def);
     builtFor = def.id;
@@ -1586,6 +1938,7 @@
         }
       }
       txt(`${T.def.name}`, 640, split ? 470 : 470, 18, "#ffffff");
+      if (T.def.credit) txt(T.def.credit, 640, split ? 500 : 500, 9, "#d8d2f0");
     } else if (K.phase === "go" && K.phaseT < 1.2) {
       txt("¡YA!", 640, split ? 360 : 300, 120, "#7dff8a");
     }
@@ -1623,7 +1976,17 @@
     const g = host.ctx;
     txt("NIMBUS KART", 640, 120, 64, "#ffe14a", "center", "#b8202f");
     txt("MODO 7 · 16-BIT", 640, 186, 16, "#9fe3ff");
-    const items = ["1 JUGADOR · GRAN PREMIO", "2 JUGADORES · PANTALLA DIVIDIDA", "VOLVER AL MENÚ"];
+    const tr = TRACKS[K.trackIdx];
+    const items = ["1 JUGADOR · GRAN PREMIO", "2 JUGADORES · PANTALLA DIVIDIDA", `◀ ${tr.name} ▶`, "VOLVER AL MENÚ"];
+    const changeTrack = (d) => {
+      K.trackIdx = (K.trackIdx + d + TRACKS.length) % TRACKS.length;
+      sfx.move();
+      host.setMusic && host.setMusic(TRACKS[K.trackIdx].music);
+    };
+    if (K.menuIdx === 2) {
+      if (hit("arrowleft", "a") || padHitDir(0, "left")) changeTrack(-1);
+      if (hit("arrowright", "d") || padHitDir(0, "right")) changeTrack(1);
+    }
     if (hit("arrowup", "w") || padHitDir(0, "up")) {
       K.menuIdx = (K.menuIdx + items.length - 1) % items.length;
       sfx.move();
@@ -1633,20 +1996,23 @@
       sfx.move();
     }
     items.forEach((s, i) => {
-      const y = 300 + i * 70, sel = i === K.menuIdx;
+      const y = 270 + i * 64, sel = i === K.menuIdx;
+      const bw = i === 2 ? 760 : 600;
       g.fillStyle = sel ? "#e8384f" : "rgba(28,20,56,0.9)";
       g.strokeStyle = sel ? "#ffd23b" : "#3a2d66";
       g.lineWidth = sel ? 4 : 2;
-      g.fillRect(340, y - 24, 600, 48);
-      g.strokeRect(340, y - 24, 600, 48);
-      txt(s, 640, y, sel ? 18 : 16, sel ? "#ffe14a" : "#fff");
+      g.fillRect(640 - bw / 2, y - 24, bw, 48);
+      g.strokeRect(640 - bw / 2, y - 24, bw, 48);
+      txt(s, 640, y, i === 2 ? (sel ? 15 : 13) : sel ? 18 : 16, sel ? "#ffe14a" : "#fff");
     });
-    txt(`CIRCUITO: ${TRACKS[0].name}  ·  ${LAPS} VUELTAS`, 640, 540, 12, "#cfc8e8");
+    txt(`CIRCUITO ${K.trackIdx + 1}/${TRACKS.length}  ·  ${LAPS} VUELTAS  ·  ← → PARA CAMBIAR`, 640, 540, 12, "#cfc8e8");
+    if (tr.credit) txt(tr.credit, 640, 566, 9, "#9a93b8");
     txt("ACELERAR W/↑ · FRENAR S/↓ · DOBLAR A D/← → · DERRAPE F/ESPACIO · TURBO G", 640, 610, 10, "#9fe3ff");
     txt("2P: J1 WASD + F derrape + G turbo  ·  J2 FLECHAS + K derrape + L turbo  ·  MANDO: A gas, B freno, RB derrape, X turbo", 640, 640, 9, "#9fe3ff");
     txt("ENTER / A: ELEGIR  ·  ESC: VOLVER", 640, 690, 10, "#ffffff");
     if (hit("enter", " ") || padHit(0, "gas") || padHit(0, "start")) {
-      if (K.menuIdx === 2) return exitToGame();
+      if (K.menuIdx === 3) return exitToGame();
+      if (K.menuIdx === 2) return changeTrack(1);
       K.players = K.menuIdx === 0 ? 1 : 2;
       K.state = "select";
       K.selReady = [false, false];
@@ -1821,7 +2187,7 @@
       K.state = "title";
       K.menuIdx = 0;
       K.t = 0;
-      host.setMusic && host.setMusic(TRACKS[0].music);
+      host.setMusic && host.setMusic((TRACKS[K.trackIdx] || TRACKS[0]).music);
       audioInit();
     },
     frame(dt) {
