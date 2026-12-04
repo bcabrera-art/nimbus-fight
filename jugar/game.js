@@ -10109,6 +10109,7 @@
 
   /* ---------------- Escena 2B: LOBBY ONLINE P2P (WebRTC) ---------------- */
   let netAcc = 0;
+  let netWaitT = 0;
 
   function netSendSelectState() {
     if (!isOnlineMode() || !NET.isConnected()) return;
@@ -12361,6 +12362,7 @@
       }
       if (game.paused) {
         netAcc = 0;
+        netWaitT = 0;
         NET.waitingRemote = false;
       } else {
         netAcc = Math.min(0.1, netAcc + dt);
@@ -12394,6 +12396,7 @@
           }
           if (NET.canStep()) {
             const pkt = NET.consumeFrame();
+            netWaitT = 0;
             stepFightLogic(FIXED_DT, pkt.p1, pkt.p2, pkt.inputs);
             if (pkt.frame > 0 && pkt.frame % 60 === 0 && game.phase === "fight") {
               NET.reportChecksum(pkt.frame, computeOnlineChecksum());
@@ -12402,6 +12405,7 @@
             if (game.scene !== "fight") return;
           } else {
             NET.waitingRemote = true;
+            netWaitT += dt;
             netAcc = Math.min(netAcc, FIXED_DT);
             break;
           }
@@ -12608,14 +12612,19 @@
       ctx.fillRect(W / 2 - 205, 6, 410, 20);
       pixelText(pingTxt, W / 2, 16, 8, NET.rttMs > 120 ? "#ff9a1f" : "#59ff9a", "center", null);
       ctx.restore();
-      if (NET.waitingRemote) {
+      if (NET.waitingRemote && netWaitT >= 0.35) {
         ctx.save();
-        ctx.fillStyle = "rgba(10, 8, 28, 0.75)";
-        ctx.fillRect(W / 2 - 220, H / 2 - 28, 440, 56);
+        const wx = 14,
+          wy = H - 58,
+          ww = 248,
+          wh = 28;
+        ctlRoundRect(wx, wy, ww, wh, 6);
+        ctx.fillStyle = "rgba(10, 8, 28, 0.84)";
+        ctx.fill();
         ctx.strokeStyle = "#ffd23b";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(W / 2 - 220, H / 2 - 28, 440, 56);
-        richText("ESPERANDO AL RIVAL...", W / 2, H / 2 + 2, 26, { color: "#ffd23b" });
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        pixelText("⏳ ESPERANDO RIVAL...", wx + ww / 2, wy + wh / 2 + 1, 9, "#ffd23b", "center", null);
         ctx.restore();
       }
     }
