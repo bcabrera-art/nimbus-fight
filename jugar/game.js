@@ -5977,6 +5977,9 @@
         }
       }
 
+      // Props pixel-art 16-bit de los ataques de la Ficha (orca, tijeras, piscola, diplomas, puño de tinta...)
+      drawFichaProps(this, modeScale);
+
       // Estrellitas y pajaritos girando cuando está MAREADO o en ¡ACABA CON ÉL!
       if (this.state === "dizzy" || this.state === "finish") {
         for (let i = 0; i < 4; i++) {
@@ -7553,6 +7556,549 @@
     }
   }
 
+  /* ---------------- Pixel-Art 16-bit procedural (sprites de ataques con sombreado de 3-4 tonos y contorno) ---------------- */
+  const PX_CACHE = new Map();
+  const PX_INK = "#14101f";
+  function pxHex(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  // Construye (una sola vez) un sprite de w×h píxeles: fn(x, y) devuelve un índice de paleta (0 = transparente)
+  function pxArt(key, w, h, pal, fn, outline = PX_INK) {
+    if (PX_CACHE.has(key)) return PX_CACHE.get(key);
+    const cw = w + 2;
+    const ch = h + 2;
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    c._id = "px_" + key;
+    const g = c.getContext("2d");
+    const img = g.createImageData(cw, ch);
+    const cols = pal.map((p) => (p ? pxHex(p) : null));
+    const idx = new Uint8Array(cw * ch);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const v = fn(x, y) | 0;
+        if (v > 0 && cols[v]) idx[(y + 1) * cw + x + 1] = v;
+      }
+    }
+    const ol = outline ? pxHex(outline) : null;
+    const on = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && idx[y * cw + x] > 0;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const i = y * cw + x;
+        let rgb = idx[i] ? cols[idx[i]] : null;
+        if (!rgb && ol && (on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1))) rgb = ol;
+        if (rgb) {
+          img.data[i * 4] = rgb[0];
+          img.data[i * 4 + 1] = rgb[1];
+          img.data[i * 4 + 2] = rgb[2];
+          img.data[i * 4 + 3] = 255;
+        }
+      }
+    }
+    g.putImageData(img, 0, 0);
+    PX_CACHE.set(key, c);
+    return c;
+  }
+  // Sprite desde un mapa de caracteres ('.' = transparente)
+  function pxMap(key, rows, colors, outline = PX_INK) {
+    const keys = Object.keys(colors);
+    const pal = [null, ...keys.map((k) => colors[k])];
+    return pxArt(key, rows[0].length, rows.length, pal, (x, y) => keys.indexOf(rows[y][x]) + 1, outline);
+  }
+  function pxSegDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  }
+
+  // Hamburguesa 16-bit (pan con sésamo, lechuga, tomate, queso derretido, carne y pan inferior)
+  function pxBurger() {
+    const pal = [null, "#ffd994", "#eba24c", "#bd6c2b", "#7a3f1c", "#fff6d8", "#9be35a", "#43a830", "#1f6b26", "#ff6a4e", "#d0262e", "#ffe14a", "#f0a018", "#8a4a2a", "#5c2e18", "#3a1a10"];
+    const seeds = [[20, 13], [33, 7], [46, 5], [60, 7], [73, 13], [27, 21], [41, 15], [54, 15], [67, 21], [14, 26], [48, 24], [81, 26], [35, 27], [62, 28]];
+    const drips = [[13, 17, 57], [40, 42, 60], [69, 72, 56], [84, 85, 54]];
+    return pxArt("burger", 96, 80, pal, (x, y) => {
+      if (y < 34) {
+        const nx = (x - 47.5) / 46.5;
+        const ny = (y - 34) / 34;
+        if (nx * nx + ny * ny > 1) return 0;
+        for (const [sx, sy] of seeds) {
+          if ((x === sx || x === sx + 1) && y === sy) return 5;
+          if ((x === sx || x === sx + 1) && y === sy + 1) return 3;
+        }
+        if (y >= 31) return 4;
+        const lx = (x - 30) / 40;
+        const ly = (y - 6) / 26;
+        const d = lx * lx + ly * ly;
+        return d < 0.16 ? 1 : d < 0.8 ? 2 : 3;
+      }
+      const lb = 39 + Math.round(Math.sin(x * 0.9) * 1.4 + Math.sin(x * 0.37));
+      if (y < lb) return x < 1 || x > 94 ? 0 : y < 35 ? 6 : y < lb - 1 ? 7 : 8;
+      for (const [a, b, e] of drips) if (x >= a && x <= b && y < e - Math.abs(x - (a + b) / 2)) return y < 50 ? 11 : 12;
+      if (y < 46) return x < 4 || x > 91 ? 0 : x % 22 === 3 ? 10 : y < lb + 2 ? 9 : 10;
+      if (y < 50) return x < 2 || x > 93 ? 0 : y < 47 ? 11 : 12;
+      if (y < 62) {
+        const ex = y < 52 || y > 59 ? 4 : 2;
+        if (x < ex || x > 95 - ex) return 0;
+        if ((x * 13 + y * 7) % 11 === 0) return 15;
+        return y < 52 ? 13 : y > 59 ? 15 : 14;
+      }
+      const inset = y > 73 ? Math.round((y - 73) * 1.6) : 0;
+      if (x < 2 + inset || x > 93 - inset) return 0;
+      return y < 64 ? 1 : y < 73 ? 2 : y < 78 ? 3 : 4;
+    });
+  }
+
+  function pxHeart() {
+    return pxMap(
+      "heart",
+      [".aa...aa.", "awaa.aaab", "aaaaaaaab", "aaaaaaabb", ".aaaaabb.", "..aaabb..", "...abb...", "....b...."],
+      { a: "#ff4e88", w: "#ffffff", b: "#b8125a" }
+    );
+  }
+  function pxNote(col) {
+    return pxMap(
+      "note" + col,
+      ["....kkk.", "....kwkk", "....k..k", "....k...", "....k...", "....k...", "..kkk...", ".kwkk...", ".kkkd...", "..kd...."],
+      { k: col, w: "#ffffff", d: "#3a2a5a" }
+    );
+  }
+  function pxBolt() {
+    return pxMap(
+      "bolt",
+      ["....yyyy.", "...ywyy..", "...yyy...", "..ywy....", "..yyyyyy.", ".yyyyyo..", "....yyo..", "...yyo...", "...yo....", "..yo.....", "..o......"],
+      { y: "#ffe14a", w: "#ffffff", o: "#ff9a1f" }
+    );
+  }
+  function pxStonks() {
+    const pal = [null, "#4ade80", "#16a34a", "#bbf7d0"];
+    const pts = [[2, 20], [11, 11], [16, 15], [27, 4]];
+    return pxArt("stonks", 32, 23, pal, (x, y) => {
+      if (x >= 21 && y <= 9 && x - 21 + (9 - y) >= 6 && x <= 31 && y >= 0) return x + y < 31 ? 3 : 1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = pxSegDist(x, y, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+        if (d < 1.2) return 3;
+        if (d < 2.4) return y % 2 ? 2 : 1;
+      }
+      return 0;
+    });
+  }
+  function pxScooter() {
+    const pal = [null, "#1f2937", "#9ca3af", "#e5e7eb", "#3ff0ff", "#0e7490"];
+    return pxArt("scooter", 34, 26, pal, (x, y) => {
+      for (const wx of [6, 27]) {
+        const d = Math.hypot(x - wx, y - 22);
+        if (d < 1.5) return 3;
+        if (d < 3.6) return 1;
+      }
+      if (y >= 19 && y <= 20 && x >= 5 && x <= 28) return y === 19 ? 4 : 5;
+      if (pxSegDist(x, y, 27, 19, 24, 2) < 1.2) return 2;
+      if (y >= 1 && y <= 2 && x >= 19 && x <= 29) return y === 1 ? 3 : 2;
+      return 0;
+    });
+  }
+  function pxRing() {
+    const pal = [null, "#fff3b0", "#ffd23b", "#c98a12", "#ffffff", "#7fe8ff", "#2b8fbf"];
+    return pxArt("ring", 18, 20, pal, (x, y) => {
+      if (y <= 5) {
+        const w = y < 2 ? 2 + y : 5 - (y - 2);
+        if (Math.abs(x - 8.5) <= w) return x < 8 ? (y < 2 ? 4 : 5) : y < 3 ? 5 : 6;
+        return 0;
+      }
+      const d = Math.hypot(x - 8.5, y - 12.5);
+      if (d > 7.4 || d < 4.6) return 0;
+      return x + y < 16 ? 1 : x + y < 24 ? 2 : 3;
+    });
+  }
+  function pxMic() {
+    const pal = [null, "#e5e7eb", "#9ca3af", "#4b5563", "#111827", "#374151", "#ff4e88"];
+    return pxArt("mic", 10, 26, pal, (x, y) => {
+      const d = Math.hypot(x - 4.5, y - 4.5);
+      if (y < 9) return d > 4.8 ? 0 : (x + y) % 3 === 0 ? 3 : d < 2.6 && x < 5 ? 1 : 2;
+      if (y < 11) return x >= 2 && x <= 7 ? 6 : 0;
+      return x >= 3 && x <= 6 ? (x === 3 ? 5 : 4) : 0;
+    });
+  }
+  function pxSeat() {
+    const pal = [null, "#9ca3af", "#374151", "#111827", "#e5e7eb", "#6b7280"];
+    return pxArt("seat", 32, 16, pal, (x, y) => {
+      const half = x < 12 ? 4 : Math.max(1.5, 4 - (x - 12) * 0.14);
+      const cy = 5 + (x < 4 ? (4 - x) * 0.4 : 0);
+      if (Math.abs(y - cy) <= half && x >= 1 && x <= 31) return y < cy - half + 1 ? 4 : y < cy ? 1 : y < cy + half - 1 ? 2 : 3;
+      if (y >= 10 && y <= 11 && x >= 8 && x <= 24) return 5;
+      if (y > 11 && x >= 14 && x <= 16) return x === 14 ? 1 : 2;
+      return 0;
+    });
+  }
+
+  function pxEverton() {
+    const pal = [null, "#fff3b0", "#ffd23b", "#b7791f", "#1e56d9", "#173e9e", "#ffffff"];
+    return pxArt("everton", 30, 34, pal, (x, y) => {
+      const half = y < 19 ? 14 : 14 * (1 - (y - 19) / 15);
+      const dx = Math.abs(x - 14.5);
+      if (dx > half) return 0;
+      if (dx > half - 2 || y < 2) return x < 15 ? 1 : 3;
+      if (dx < 3) return 6;
+      return y < 9 ? 4 : (x + y) % 6 === 0 ? 4 : 5;
+    });
+  }
+  function pxInkFist() {
+    const pal = [null, "#7fe8ff", "#334155", "#1e293b", "#0b1020", "#ffffff", "#475569"];
+    const fingers = [[3, 8], [9, 14], [15, 20]];
+    return pxArt("inkfist", 40, 30, pal, (x, y) => {
+      // Pulgar cruzando por delante (abajo)
+      if (y >= 20 && y <= 26 && x >= 13 && x <= 33 - (y > 24 ? 2 : 0)) {
+        if (x >= 30 && y <= 22) return 5;
+        return y === 20 ? 1 : y > 24 ? 4 : 6;
+      }
+      // Dedos doblados con nudillos redondeados a la derecha
+      for (const [a, b] of fingers) {
+        if (y >= a && y <= b) {
+          const r = (b - a) / 2;
+          const cyF = a + r;
+          const endX = 33 + Math.sqrt(Math.max(0, r * r - (y - cyF) * (y - cyF)));
+          if (x >= 17 && x <= endX) {
+            if (y === a) return 1;
+            if (y === b) return 4;
+            if (x > endX - 2 && y < cyF) return 5;
+            return y < cyF ? 2 : 3;
+          }
+        }
+      }
+      // Dorso de la mano y muñeca
+      if (x >= 7 && x <= 19 && y >= 2 && y <= 26) return x === 7 || y === 2 ? 1 : (x + y) % 9 === 0 ? 4 : 3;
+      if (x < 7 && y >= 7 && y <= 21) return (x * 2 + y) % 7 === 0 ? 4 : 3;
+      if (x < 6 && y > 21 && y < 29 && x % 3 === 1) return 3;
+      return 0;
+    });
+  }
+
+  function pxSun() {
+    const pal = [null, "#fffbd0", "#ffe14a", "#ffb31f", "#ff7a1a", "#ffd23b"];
+    return pxArt("sun", 56, 56, pal, (x, y) => {
+      const dx = x - 27.5;
+      const dy = y - 27.5;
+      const r = Math.hypot(dx, dy);
+      if (r <= 17) {
+        const l = Math.hypot(x - 21, y - 21);
+        return l < 6 ? 1 : l < 13 ? 2 : r < 15.5 ? 3 : 4;
+      }
+      if (r <= 27) {
+        const a = Math.atan2(dy, dx);
+        const k = Math.abs(((a / (Math.PI / 6)) % 1 + 1) % 1 - 0.5);
+        if (k > 0.5 - (27 - r) / 40) return r < 22 ? 5 : 3;
+      }
+      return 0;
+    });
+  }
+  function pxSolarPanel() {
+    const pal = [null, "#9fe3ff", "#2563eb", "#1e3a8a", "#cbd5e1", "#64748b"];
+    return pxArt("solarpanel", 34, 26, pal, (x, y) => {
+      if (y < 18) {
+        const sk = Math.floor((17 - y) / 3);
+        const xx = x - sk;
+        if (xx < 0 || xx > 27) return 0;
+        if (xx === 0 || xx === 27 || y === 0 || y === 17) return 4;
+        if (xx % 7 === 0 || y % 6 === 0) return 5;
+        return (xx + y) % 9 === 0 ? 1 : y < 6 ? 2 : 3;
+      }
+      return x >= 12 && x <= 14 ? 5 : 0;
+    });
+  }
+  function pxIce() {
+    const pal = [null, "#ffffff", "#cff6ff", "#7fe8ff", "#38bdf8", "#1e6fa8"];
+    return pxArt("iceblock", 50, 64, pal, (x, y) => {
+      const ch = 5;
+      if (x + y < ch || 49 - x + y < ch || x + 63 - y < ch || 49 - x + 63 - y < ch) return 0;
+      if (x < 2 || y < 2) return 1;
+      if (x > 47 || y > 61) return 5;
+      const diag = (x + y * 0.6) % 22;
+      if (diag < 2) return 1;
+      if ((x === 30 && y > 10 && y < 26) || (y === 26 && x > 22 && x < 31) || (x === 22 && y > 26 && y < 40)) return 5;
+      return y < 18 ? 2 : y < 46 ? 3 : 4;
+    });
+  }
+  function pxStadium() {
+    const pal = [null, "#f8fafc", "#cbd5e1", "#64748b", "#1e293b", "#0b0f19", "#fff3b0", "#ffd23b"];
+    return pxArt("monumental", 170, 56, pal, (x, y) => {
+      // Torres de iluminación en los extremos
+      for (const tx of [6, 163]) {
+        if (y <= 6 && Math.abs(x - tx) <= 5) return y === 0 || Math.abs(x - tx) === 5 ? 3 : (x + y) % 2 ? 6 : 7;
+        if (y > 6 && Math.abs(x - tx) <= 1) return x === tx - 1 ? 2 : 3;
+      }
+      if (x < 14 || x > 155) return 0;
+      const ex = Math.abs(x - 84.5) / 70.5;
+      const top = 10 + Math.round(ex * ex * -6 + 6);
+      if (y < top) return 0;
+      if (y === top) return 1;
+      if (y < top + 3) return 4;
+      // Galerías con hinchada alba (blanco y negro)
+      if (y < 34) {
+        const tier = Math.floor((y - top - 3) / 4);
+        if ((y - top - 3) % 4 === 3) return 3;
+        const h = (x * 7 + y * 13 + tier * 5) % 5;
+        return h === 0 ? 5 : h === 1 ? 1 : tier % 2 ? 2 : 1;
+      }
+      if (y === 34) return 4;
+      // Fachada con arcos
+      if (y < 52) {
+        const ax = (x - 14) % 10;
+        if (y > 39 && ax >= 3 && ax <= 7 && !(y === 40 && (ax === 3 || ax === 7))) return 5;
+        return y < 37 ? 1 : 2;
+      }
+      return 4;
+    });
+  }
+
+  function pxWhistle() {
+    const pal = [null, "#ffffff", "#d1d5db", "#9ca3af", "#4b5563", "#ff4e88"];
+    return pxArt("whistle", 24, 14, pal, (x, y) => {
+      const d = Math.hypot(x - 15, y - 8);
+      if (d < 6) return d < 2 ? 4 : x + y < 20 ? 1 : x + y < 26 ? 2 : 3;
+      if (x < 12 && y >= 3 && y <= 7) return y === 3 ? 1 : y < 6 ? 2 : 3;
+      if (x >= 19 && x <= 22 && y < 3) return 5;
+      return 0;
+    });
+  }
+  function pxBoulderWall() {
+    const pal = [null, "#c8b08a", "#a68b62", "#7b6343", "#ff4e88", "#3ff0ff", "#ffd23b", "#4ade80", "#a855f7"];
+    const holds = [];
+    let sd = 7;
+    const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i < 26; i++) holds.push([2 + Math.floor(rnd() * 40), 2 + Math.floor(rnd() * 84), 4 + Math.floor(rnd() * 5), 1 + Math.floor(rnd() * 2)]);
+    return pxArt("boulderwall", 46, 90, pal, (x, y) => {
+      for (const [hx, hy, c, r] of holds) if (Math.abs(x - hx) <= r && Math.abs(y - hy) <= r - (Math.abs(x - hx) === r ? 1 : 0)) return c;
+      if (x % 15 === 0 || y % 18 === 0) return 3;
+      return (x * 3 + y * 5) % 17 === 0 ? 2 : x < 3 ? 1 : 2 - ((x + y) % 23 === 0 ? 1 : 0);
+    });
+  }
+  function pxMangaPage() {
+    const pal = [null, "#ffffff", "#e5e7eb", "#111827", "#9ca3af", "#e8384f"];
+    return pxArt("mangapage", 30, 42, pal, (x, y) => {
+      if (x < 1 || y < 1 || y > 40) return 5;
+      if (x === 2 || y === 2 || y === 39 || x === 28 || y === 15 || y === 27 || (x === 15 && y < 15) || (x === 10 && y > 27)) return 3;
+      if (y > 15 && y < 27 && (x * 2 + y) % 7 === 0) return 4;
+      return (x + y) % 13 === 0 ? 2 : 1;
+    });
+  }
+  function pxGlass() {
+    return pxMap(
+      "glass",
+      ["wcccccw.", "wbbbbbw.", "wbiibbw.", "wbbibbw.", "wbbbbbw.", "wbbbbbw.", ".wbbbw..", ".wbbbw..", ".wwwww.."],
+      { w: "#e0f2fe", c: "#fff7d6", b: "#8a4a1a", i: "#dff7ff" }
+    );
+  }
+
+  // Dibuja un sprite pixel-art rotado alrededor de su centro
+  function drawPxRot(im, x, y, sc, rot, flip = false) {
+    if (!isDrawable(im)) return;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    drawPxSprite(im, 0, 0, sc, flip);
+    ctx.restore();
+  }
+
+  // Props visibles de los ataques de la Ficha (dash, súper y ultra). Usa el PNG opcional si existe, sino pixel-art procedural.
+  function drawFichaProps(f, ms = 1) {
+    const fc = f.facing >= 0 ? 1 : -1;
+    const bx = f.x;
+    const by = GROUND - f.y;
+    const tt = game.time;
+    if (f.state === "dashAtk" && f.dashAtk) {
+      const d = f.dashAtk;
+      const p = clamp(d.t / (d.dur || 0.5), 0, 1);
+      if (d.kind === "tilikum") {
+        const ox = bx + fc * (30 + p * 80) * ms;
+        const oy = by - (70 + Math.sin(p * Math.PI) * 110) * ms;
+        const im = IMG["paranoia-tilikum"];
+        if (isDrawable(im)) drawPxRot(im, ox, oy, 2 * ms, fc * (-0.3 + p * 0.55), fc < 0);
+        else drawPxRot(pxBolt(), ox, oy, 4 * ms, 0, fc < 0);
+      } else if (d.kind === "hug") {
+        for (let i = 0; i < 4; i++) {
+          const a = tt * 4 + i * 1.6;
+          drawPxSprite(pxHeart(), bx + fc * 40 * ms + Math.cos(a) * 70 * ms, by - (180 + Math.sin(a * 1.3) * 60 + i * 12) * ms, 4 * ms);
+        }
+      } else if (d.kind === "stonks") {
+        drawPxSprite(pxStonks(), bx - fc * 40 * ms, by - (120 + p * 70) * ms, 4 * ms, fc < 0);
+      } else if (d.kind === "scooter") {
+        drawPxSprite(pxScooter(), bx + fc * 10 * ms, by + 4, 4 * ms, fc < 0, "bottom");
+      } else if (d.kind === "solarkick") {
+        for (let i = 0; i < 3; i++) {
+          drawPxRot(pxBolt(), bx + fc * (90 + i * 30) * ms, by - (120 + ((i * 37 + Math.floor(tt * 20) * 13) % 60)) * ms, 3 * ms, fc * (i - 1) * 0.4, fc < 0);
+        }
+      } else if (d.kind === "perreo" || d.kind === "dance") {
+        const cols = ["#3ff0ff", "#ffd23b", "#ff4e88"];
+        for (let i = 0; i < 3; i++) {
+          drawPxSprite(pxNote(cols[i]), bx + (i - 1) * 70 * ms, by - (300 + Math.sin(tt * 9 + i * 2) * 22) * ms, 3 * ms);
+        }
+      }
+      return;
+    }
+    if (f.state === "super" && f.special && !f.special.puxSmoke && !f.special.puxCar) {
+      const s = f.special;
+      const st = s.t || 0;
+      if (s.kind === "scissors") {
+        const im = IMG["javi-scissors"];
+        const snap = Math.sin(st * 34) * 0.22;
+        if (isDrawable(im)) drawPxRot(im, bx + fc * 105 * ms, by - 250 * ms, 2 * ms, fc * (snap - 0.15), fc < 0);
+      } else if (s.kind === "cumbia") {
+        drawPxRot(pxMic(), bx + fc * 62 * ms, by - 200 * ms, 3 * ms, fc * 0.5);
+        ctx.save();
+        ctx.lineWidth = 6 * ms;
+        const cols = ["#3ff0ff", "#ffd23b", "#ff4e88"];
+        for (let i = 0; i < 3; i++) {
+          const r = ((st * 260 + i * 70) % 210) + 30;
+          ctx.strokeStyle = cols[i];
+          ctx.globalAlpha = clamp(1 - r / 240, 0, 1);
+          ctx.beginPath();
+          ctx.arc(bx + fc * 80 * ms, by - 205 * ms, r * ms, fc > 0 ? -0.7 : Math.PI - 0.7, fc > 0 ? 0.7 : Math.PI + 0.7);
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawPxSprite(pxNote(cols[Math.floor(st * 6) % 3]), bx + fc * (150 + st * 120) * ms, by - (240 + Math.sin(st * 12) * 20) * ms, 3 * ms);
+      } else if (s.kind === "ring") {
+        const ry = by - (200 + Math.sin(st * 10) * 10) * ms;
+        drawPxSprite(pxRing(), bx + fc * 120 * ms, ry, 4 * ms);
+        if (Math.floor(st * 12) % 2 === 0) drawPxSprite(pxMap("spark4", [".w.", "www", ".w."], { w: "#ffffff" }, null), bx + fc * 104 * ms, ry - 44 * ms, 4 * ms);
+      }
+      return;
+    }
+    if (f.state === "ultra" && f.ultra && f.ultra.kind) {
+      const u = f.ultra;
+      const ut = u.t || 0;
+      if (u.kind === "alseco") {
+        const im = isDrawable(IMG["javi-piscola"]) ? IMG["javi-piscola"] : pxGlass();
+        const sc = isDrawable(IMG["javi-piscola"]) ? 2 : 6;
+        if (u.phase === "dash" || ut < 0.45) {
+          drawPxRot(im, bx + fc * 34 * ms, by - 250 * ms, sc * ms, fc * -0.9);
+        } else {
+          const a = ut * 9;
+          drawPxRot(im, bx + fc * (60 + Math.cos(a) * 40) * ms, by - (200 + Math.sin(a) * 60) * ms, sc * ms, a * fc);
+          if (Math.random() < 0.5) burst(bx + fc * 60 * ms, by - 200 * ms, 2, ["#8a4a1a", "#c97a2a", "#fff7d6"], { vx: [-200, 200], vy: [-260, 40], size: [5, 9], life: 0.45 });
+        }
+      } else if (u.kind === "diplomas") {
+        const im = IMG["ignacioflores-diploma"];
+        if (isDrawable(im)) {
+          for (let i = 0; i < 3; i++) {
+            const a = ut * 7 + (i * Math.PI * 2) / 3;
+            drawPxRot(im, bx + fc * (110 + Math.cos(a) * 70) * ms, by - (190 + Math.sin(a) * 70) * ms, ms, Math.sin(a) * 0.5);
+          }
+        }
+      } else if (u.kind === "inkfist" && u.phase !== "dash") {
+        const pump = Math.abs(Math.sin(ut * 11));
+        drawPxSprite(pxInkFist(), bx + fc * (110 + pump * 60) * ms, by - 190 * ms, 5 * ms, fc < 0);
+      } else if (u.kind === "everton") {
+        const ex = bx - fc * 40 * ms;
+        const ey = by - 380 * ms;
+        drawPxSprite(pxEverton(), ex, ey + Math.sin(ut * 4) * 6, 4 * ms);
+        if (u.phase !== "dash") {
+          ctx.save();
+          for (let i = 0; i < 2; i++) {
+            const tx = bx + fc * (200 + i * 40) * ms;
+            const ty = by - (160 + i * 50) * ms;
+            ctx.strokeStyle = i ? "#ffd23b" : "#7fe8ff";
+            ctx.lineWidth = (Math.floor(ut * 30) % 2 ? 10 : 6) * ms;
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2 * ms;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      } else if (u.kind === "boomerang") {
+        const im = isDrawable(IMG["luisluis-seat"]) ? IMG["luisluis-seat"] : pxSeat();
+        drawPxRot(im, bx + fc * (60 + Math.abs(Math.sin(ut * 2.6)) * 300) * ms, by - (210 + Math.sin(ut * 5.2) * 40) * ms, (isDrawable(IMG["luisluis-seat"]) ? 1 : 4) * ms, ut * 16);
+      }
+    }
+  }
+
+  // Javi: "Yo cierro los panes" — dos hamburguesas gigantes que se cierran como muros sobre el rival
+  function drawBurgerWalls(h) {
+    const { l, t } = h;
+    const im = IMG["javi-burger-wall"];
+    const useImg = isDrawable(im);
+    const spr = useImg ? im : pxBurger();
+    const sc = useImg ? 3 : 6;
+    const bw = (spr.naturalWidth || spr.width) * sc;
+    const bh = (spr.naturalHeight || spr.height) * sc;
+    const raw = clamp((t - 0.3) / 1.6, 0, 1);
+    const p = raw * raw;
+    const gap = raw >= 1 ? 18 : 120 * (1 - p) + 18;
+    const mx = clamp(l.x, 200, W - 200);
+    const leftEdge = lerp(-40, mx - gap, p);
+    const rightEdge = lerp(W + 40, mx + gap, p);
+    const slam = raw >= 1 ? Math.max(0, 1 - (t - 1.9) * 3) : 0;
+    const wob = Math.sin(t * 40) * 10 * slam;
+    const baseY = GROUND + 30;
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 6, 20, 0.35)";
+    ctx.fillRect(leftEdge - bw, GROUND - 6, bw, 16);
+    ctx.fillRect(rightEdge, GROUND - 6, bw, 16);
+    ctx.restore();
+    drawPxRot(spr, leftEdge - bw / 2, baseY - bh / 2 + wob, sc, (1 - raw) * -0.12, false);
+    drawPxRot(spr, rightEdge + bw / 2, baseY - bh / 2 - wob, sc, (1 - raw) * 0.12, true);
+    if (raw >= 1 && t < 2.6) {
+      const cols = ["#ffd994", "#9be35a", "#ffe14a", "#ff6a4e"];
+      for (let i = 0; i < 6; i++) {
+        const k = (t * 3 + i * 0.37) % 1;
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.fillRect(mx + (i - 2.5) * 34 * k, baseY - bh * 0.55 - 140 * k + 220 * k * k, 10, 10);
+      }
+    }
+  }
+
+  // Capa frontal de remates que "atrapan" al rival (hamburguesas de Javi, hielo UC, manga de Inker)
+  function drawHumilFront(h) {
+    if (!h || !h.fatal) return;
+    const fm = h.w?.def?.fatalMove || {};
+    const { l, t } = h;
+    if (fm.kind === "closepanes") {
+      drawBurgerWalls(h);
+    } else if (fm.kind === "uctartida" && t > 0.25) {
+      const opt = isDrawable(IMG["pux-uc-ice"]) ? IMG["pux-uc-ice"] : null;
+      const grow = clamp((t - 0.25) / 0.35, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      if (opt) drawPxSprite(opt, l.x, GROUND + 10, Math.max(0.25, Math.min(1, 300 / Math.max(opt.naturalWidth || opt.width, opt.naturalHeight || opt.height))) * grow, false, "bottom");
+      else drawPxSprite(pxIce(), l.x, GROUND + 8, Math.max(1, Math.round(5 * grow)), false, "bottom");
+      ctx.restore();
+      if (grow >= 1) pixelText("UC", l.x, GROUND - 170, 44, "#1e3a8a", "center", "#ffffff");
+    } else if (fm.kind === "manga" && t > 0.2) {
+      const opt = isDrawable(IMG["inker69-manga"]) ? IMG["inker69-manga"] : null;
+      if (opt && t < 2.6) {
+        const big = Math.max(opt.naturalWidth || opt.width, opt.naturalHeight || opt.height);
+        drawPxSprite(opt, l.x, lerp(-20, GROUND + 10, clamp((t - 0.3) / 1.5, 0, 1)), big > 280 ? 280 / big : Math.max(1, Math.floor(280 / big)), false, "bottom");
+        return;
+      }
+      // Manga gigante: dos páginas que se cierran de golpe sobre el rival
+      const close = clamp((t - 0.3) / 1.5, 0, 1);
+      const pg = pxMangaPage();
+      const pw = (pg.width) * 5;
+      const ph = (pg.height) * 5;
+      const k = Math.max(0.04, Math.cos(close * close * (Math.PI / 2)));
+      const top = GROUND - ph + 10;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(l.x, top);
+      ctx.save();
+      ctx.scale(-k, 1);
+      ctx.drawImage(pg, 0, 0, pw, ph);
+      ctx.restore();
+      ctx.scale(k, 1);
+      ctx.drawImage(pg, 0, 0, pw, ph);
+      ctx.restore();
+      ctx.fillStyle = "#e8384f";
+      ctx.fillRect(l.x - 6, top - 6, 12, ph + 6);
+      if (close >= 1) pixelText("FIN DEL ARCO", l.x, top - 30, 26, "#ffffff", "center", "#14101f");
+    }
+  }
+
   function drawHumilWorld(h) {
     if (!h) return;
     const { w, l, t } = h;
@@ -7567,42 +8113,67 @@
     // Visual específico por Fatality de la Ficha Excel (usa PNG opcional si existe, sino Canvas 8-bit)
     if (h.fatal) {
       const optIm = fm.sprite && isDrawable(IMG[fm.sprite]) ? IMG[fm.sprite] : null;
-      if (optIm && t > 0.2 && t < 2.6) {
-        const dropY = fm.kind === "zampedri" || fm.kind === "boulder" || fm.kind === "manga" ? lerp(-240, GROUND - 260, clamp((t - 0.3) / 1.5, 0, 1)) : GROUND - 270;
-        ctx.drawImage(optIm, l.x - 135, dropY, 270, 270);
-      } else if (fm.kind === "closepanes") {
-        // Javi: Yo cierro los panes (costados izq y der se cierran aplastando)
-        const closeP = clamp((t - 0.3) / 1.6, 0, 1);
-        const wallW = closeP * (W * 0.48);
-        ctx.fillStyle = "#d9913b";
-        ctx.strokeStyle = "#14101f";
-        ctx.lineWidth = 8;
-        ctx.fillRect(0, 0, wallW, H);
-        ctx.strokeRect(0, 0, wallW, H);
-        ctx.fillRect(W - wallW, 0, wallW, H);
-        ctx.strokeRect(W - wallW, 0, wallW, H);
+      if (fm.kind === "closepanes" || fm.kind === "uctartida" || fm.kind === "manga") {
+        // Se dibujan en primer plano (sobre los luchadores) en drawHumilFront
+      } else if (optIm && t > 0.2 && t < 2.6) {
+        const iw = optIm.naturalWidth || optIm.width;
+        const ih = optIm.naturalHeight || optIm.height;
+        const big = Math.max(iw, ih);
+        const sc = big > 280 ? 280 / big : Math.max(1, Math.floor(280 / big));
+        const bottomY = fm.kind === "zampedri" || fm.kind === "boulder" ? lerp(-20, GROUND + 10, clamp((t - 0.3) / 1.5, 0, 1)) : GROUND + 10;
+        drawPxSprite(optIm, l.x, bottomY, sc, false, "bottom");
       } else if (fm.kind === "solar") {
-        // Benja: Energía solar (gran sol + paneles)
-        const sunR = 70 + clamp(t * 60, 0, 110);
-        ctx.fillStyle = "#ffe14a";
-        ctx.beginPath();
-        ctx.arc(W / 2, 170, sunR, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (fm.kind === "uctartida") {
-        // Pux: LA UC-TÁRTIDA (bloque de hielo gigante sobre el rival)
-        ctx.fillStyle = "rgba(127, 232, 255, 0.55)";
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 6;
-        ctx.fillRect(l.x - 110, GROUND - 290, 220, 290);
-        ctx.strokeRect(l.x - 110, GROUND - 290, 220, 290);
-        pixelText("UC ❄️", l.x, GROUND - 150, 40, "#1e3a8a", "center", "#ffffff");
+        // Benja: Energía solar (gran sol pixel-art + paneles solares que explotan)
+        const sunIn = clamp(t / 0.8, 0, 1);
+        drawPxRot(pxSun(), W / 2, lerp(-120, 175, sunIn), 6, t * 0.4);
+        const boom = t >= 1.9;
+        for (let i = -2; i <= 2; i++) {
+          if (i === 0) continue;
+          const px = l.x + i * 120;
+          if (!boom) {
+            drawPxSprite(pxSolarPanel(), px, GROUND + 6, 4, i < 0, "bottom");
+            if (Math.floor(t * 14 + i) % 3 === 0) drawPxSprite(pxBolt(), px, GROUND - 120, 3);
+          } else if (t < 2.4) {
+            ctx.fillStyle = Math.floor(t * 24) % 2 ? "#ffffff" : "#ffe14a";
+            ctx.fillRect(px - 60, GROUND - 120 - (t - 1.9) * 220, 40, 24);
+            ctx.fillRect(px + 10, GROUND - 90 - (t - 1.9) * 300, 28, 18);
+          }
+        }
       } else if (fm.kind === "canguro" && isDrawable(IMG["nekevera-canguro"])) {
         ctx.drawImage(IMG["nekevera-canguro"], l.x - 120 + Math.sin(t * 20) * 30, GROUND - 230, 220, 220);
       } else if (fm.kind === "monumental") {
-        // Paputo: El eterno (Estadio Monumental de fondo)
-        ctx.fillStyle = "rgba(255,255,255,0.18)";
-        ctx.fillRect(0, 80, W, 220);
-        pixelText("ESTADIO MONUMENTAL · EL ETERNO ⚪⚫", W / 2, 130, 24, "#ffffff", "center", "#14101f");
+        // Paputo: El eterno (Estadio Monumental pixel-art de fondo con focos)
+        const rise = clamp(t / 0.7, 0, 1);
+        drawPxSprite(pxStadium(), W / 2, lerp(GROUND + 260, GROUND - 120, rise), 5, false, "bottom");
+        if (Math.floor(t * 6) % 2 === 0) {
+          ctx.fillStyle = "rgba(255, 240, 160, 0.16)";
+          ctx.fillRect(W / 2 - 410, 0, 120, GROUND);
+          ctx.fillRect(W / 2 + 290, 0, 120, GROUND);
+        }
+        pixelText("ESTADIO MONUMENTAL · EL ETERNO", W / 2, lerp(GROUND + 120, 150, rise), 24, "#ffffff", "center", "#14101f");
+      } else if (fm.kind === "whistle") {
+        // Ignacio: Silbido nazi (silbato pixel-art + ondas que duermen al rival)
+        const dir = l.x >= w.x ? 1 : -1;
+        const wx = w.x + dir * 70;
+        const wy = GROUND - 240;
+        drawPxSprite(pxWhistle(), wx, wy, 4, dir < 0);
+        if (t < 1.9) {
+          ctx.save();
+          ctx.lineWidth = 6;
+          for (let i = 0; i < 3; i++) {
+            const r = ((t * 300 + i * 60) % 180) + 30;
+            ctx.strokeStyle = i % 2 ? "#ffffff" : "#ff4e88";
+            ctx.globalAlpha = clamp(1 - r / 210, 0, 1);
+            ctx.beginPath();
+            ctx.arc(wx, wy, r, dir > 0 ? -0.6 : Math.PI - 0.6, dir > 0 ? 0.6 : Math.PI + 0.6);
+            ctx.stroke();
+          }
+          ctx.restore();
+          pixelText("Zzz", l.x + 40, GROUND - 330 - (t * 40) % 40, 26, "#7fe8ff", "center", "#14101f");
+        }
+      } else if (fm.kind === "boulder") {
+        // Rodri: Escalada en búlder (muro con presas de colores que aparece detrás del rival)
+        drawPxSprite(pxBoulderWall(), l.x, lerp(GROUND + 380, GROUND + 6, clamp(t / 0.6, 0, 1)), 4, false, "bottom");
       } else if (fm.kind === "wheelie" && isDrawable(IMG["bike-49-flame"])) {
         ctx.save();
         ctx.translate(l.x, GROUND - 120);
@@ -10748,6 +11319,7 @@
     drawAssists();
     drawPuxUltraWorld(fighters);
     for (const f of fighters) f.draw();
+    if (game.humil) drawHumilFront(game.humil);
     drawIgnacioUltraWorld(fighters);
     drawProjectiles();
     drawSparks(dt);
