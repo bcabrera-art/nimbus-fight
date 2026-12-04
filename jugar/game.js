@@ -1300,8 +1300,13 @@
     bgmActiveAudio = null;
   }
 
+  // Mientras corre el video de opening (index.html) la música espera a que termine
+  const openingActive = () => !!window.NIMBUS_OPENING_ACTIVE;
+  window.addEventListener("nimbus:opening-done", () => ensureBgmPlaying());
+
   function ensureBgmPlaying() {
     if (!bgmActiveAudio || muted || document.hidden || game.scene === "credits") return;
+    if (openingActive()) return;
     bgmActiveAudio.muted = false;
     if (bgmActiveAudio.paused) {
       const pr = bgmActiveAudio.play();
@@ -1339,7 +1344,7 @@
         try {
           a.currentTime = 0;
         } catch (_) {}
-        if (!muted && !document.hidden) {
+        if (!muted && !document.hidden && !openingActive()) {
           const pr = a.play();
           if (pr && typeof pr.then === "function") {
             pr.then(() => {

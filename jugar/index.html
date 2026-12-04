@@ -711,6 +711,8 @@
           done = true;
           window.NIMBUS_OPENING_ACTIVE = false;
           try { vid.pause(); } catch (e) {}
+          // Avisa al juego que ya puede partir la música de la pantalla de inicio
+          try { window.dispatchEvent(new Event("nimbus:opening-done")); } catch (e) {}
           box.classList.add("is-out");
           window.removeEventListener("keydown", onKey, true);
           window.removeEventListener("keyup", swallow, true);
@@ -775,6 +777,6 @@
       })();
     </script>
     <script src="../js/characters.js"></script>
-    <script src="game.js?v=ficha7"></script>
+    <script src="game.js?v=opening2"></script>
   </body>
 </html>
