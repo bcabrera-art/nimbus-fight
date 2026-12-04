@@ -771,6 +771,35 @@
             // Sin autoplay posible: queda el mensaje esperando el toque
           });
         });
+        // Polling de Gamepad durante el video intro para poder saltar/activar sonido con cualquier botón
+        var prevPadPressed = {};
+        function pollOpeningPad() {
+          if (done) return;
+          try {
+            var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+            for (var i = 0; i < gps.length; i++) {
+              var gp = gps[i];
+              if (!gp || !gp.buttons) continue;
+              var prev = prevPadPressed[i] || [];
+              var cur = [];
+              var fresh = false;
+              for (var b = 0; b < gp.buttons.length; b++) {
+                var isDown = !!(gp.buttons[b] && (gp.buttons[b].pressed || gp.buttons[b].value > 0.5));
+                cur[b] = isDown;
+                if (isDown && !prev[b]) fresh = true;
+              }
+              prevPadPressed[i] = cur;
+              if (fresh) {
+                onAction();
+                if (done) return;
+                break;
+              }
+            }
+          } catch (e) {}
+          requestAnimationFrame(pollOpeningPad);
+        }
+        requestAnimationFrame(pollOpeningPad);
+
         // Red de seguridad: nunca bloquear el juego más de 40 s
         setTimeout(finish, 40000);
       })();
@@ -853,6 +882,13 @@
       }
       .ol-btn:active {
         transform: translate(1px, 1px);
+      }
+      .ol-btn.ol-focus,
+      .ol-input.ol-focus {
+        outline: 4px solid #ffffff;
+        outline-offset: 2px;
+        box-shadow: 0 0 18px rgba(255, 210, 59, 0.9), 3px 3px 0 #120c24;
+        transform: translate(-1px, -1px);
       }
       .ol-btn.green {
         background: #3bff7a;
@@ -989,6 +1025,53 @@
         var btnCopy = document.getElementById("olBtnCopy");
         var btnBack = document.getElementById("olBtnBack");
         var copyResetTimer = null;
+        var focusIdx = 0;
+
+        function getNavTargets() {
+          var list = [];
+          if (!codePanel.hidden) {
+            if (!btnStartFfa.hidden) list.push(btnStartFfa);
+            list.push(btnCopy);
+          }
+          list.push(btnCreate, btnCreateFfa, btnJoin, btnBack);
+          return list;
+        }
+
+        function applyFocusVisual() {
+          var all = [btnStartFfa, btnCopy, btnCreate, btnCreateFfa, btnJoin, btnBack];
+          for (var i = 0; i < all.length; i++) all[i].classList.remove("ol-focus");
+          var list = getNavTargets();
+          if (!list.length) return;
+          if (focusIdx < 0) focusIdx = list.length - 1;
+          if (focusIdx >= list.length) focusIdx = 0;
+          list[focusIdx].classList.add("ol-focus");
+        }
+
+        window.NIMBUS_ONLINE_LOBBY_PAD = function (inp) {
+          if (!inp || overlay.hidden) return null;
+          var list = getNavTargets();
+          if (!list.length) return null;
+          if (inp.up || inp.left) {
+            focusIdx = (focusIdx - 1 + list.length) % list.length;
+            applyFocusVisual();
+            return "move";
+          }
+          if (inp.down || inp.right) {
+            focusIdx = (focusIdx + 1) % list.length;
+            applyFocusVisual();
+            return "move";
+          }
+          if (inp.confirm) {
+            var target = list[focusIdx] || list[0];
+            if (target) target.click();
+            return "confirm";
+          }
+          if (inp.back) {
+            btnBack.click();
+            return "back";
+          }
+          return null;
+        };
 
         function renderNetUI() {
           var net = window.NIMBUS_NET;
@@ -1037,6 +1120,7 @@
             statusEl.textContent = "CREA UNA SALA (1v1 O 4P FFA) O INGRESA EL CÓDIGO DE TU RIVAL";
             statusEl.className = "ol-status";
           }
+          applyFocusVisual();
         }
 
         window.NIMBUS_SYNC_ONLINE_UI = function (sceneName) {
@@ -1108,6 +1192,6 @@
       })();
     </script>
     <script src="../js/characters.js"></script>
-    <script src="game.js?v=16bit-v6-el2-ffa1"></script>
+    <script src="game.js?v=16bit-v6-el2-ffa2"></script>
   </body>
 </html>

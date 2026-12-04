@@ -879,6 +879,12 @@
         fatalKey: false,
       };
     });
+    // Mientras corre el video intro, el mando solo controla el video y NO el menú en segundo plano
+    if (window.NIMBUS_OPENING_ACTIVE) {
+      pads.state = [null, null];
+      pads.edge = [{}, {}];
+      return;
+    }
     const e0 = pads.edge[0] || {};
     const e1 = pads.edge[1] || {};
     if (game.scene === "fight") {
@@ -888,7 +894,7 @@
         if (e0.start || e0.a || (game.mode === 1 && (e1.start || e1.a))) pressed.add("escape");
         if (e0.b || e0.back || (game.mode === 1 && (e1.b || e1.back))) pressed.add("backspace");
       }
-    } else if (game.scene !== "select" && game.scene !== "pad" && game.scene !== "controls") {
+    } else if (game.scene !== "select" && game.scene !== "pad" && game.scene !== "controls" && game.scene !== "onlineLobby") {
       if (e0.left) pressed.add("a");
       if (e0.right) pressed.add("d");
       if (e0.up) pressed.add("w");
@@ -10217,9 +10223,20 @@
     if (isDrawable(mBg)) ctx.drawImage(mBg, 0, 0);
     ctx.fillStyle = "rgba(10, 8, 28, 0.86)";
     ctx.fillRect(0, 0, W, H);
-    if (uiBack() && (!document.activeElement || document.activeElement.tagName !== "INPUT")) {
-      SFX.back();
-      setScene("menu");
+    const typing = document.activeElement && document.activeElement.tagName === "INPUT";
+    if (!typing && typeof window.NIMBUS_ONLINE_LOBBY_PAD === "function") {
+      const e0 = pads.edge[0] || {};
+      const act = window.NIMBUS_ONLINE_LOBBY_PAD({
+        up: uiUp() || !!e0.up,
+        down: uiDown() || !!e0.down,
+        left: uiLeft() || !!e0.left,
+        right: uiRight() || !!e0.right,
+        confirm: uiConfirm() || !!(e0.a || e0.start),
+        back: uiBack() || !!(e0.b || e0.back),
+      });
+      if (act === "move") SFX.move();
+      else if (act === "confirm") SFX.select();
+      else if (act === "back") SFX.back();
     }
   }
 
