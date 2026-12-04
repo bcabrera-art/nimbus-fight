@@ -49,12 +49,18 @@
   };
 
   /* ---------------- lienzo de baja resolución ---------------- */
+  // El piso Mode 7 se rasteriza al doble de resolución (640x360) para el look 16-bit;
+  // sprites, cielo y HUD siguen usando coordenadas lógicas de 320x180 (lctx escalado x2).
+  const RS = 2,
+    BW = LW * RS,
+    BH = LH * RS;
   const low = document.createElement("canvas");
-  low.width = LW;
-  low.height = LH;
+  low.width = BW;
+  low.height = BH;
   const lctx = low.getContext("2d");
+  lctx.setTransform(RS, 0, 0, RS, 0, 0);
   lctx.imageSmoothingEnabled = false;
-  const frameImg = lctx.createImageData(LW, LH);
+  const frameImg = lctx.createImageData(BW, BH);
   const fb = new Uint32Array(frameImg.data.buffer);
 
   /* ---------------- circuitos ---------------- */
@@ -187,6 +193,91 @@
     return c;
   }
 
+  // niveles de mipmap (promedio 2x2) para el piso a la distancia
+  function buildMips(tex) {
+    const out = [tex];
+    let src = tex, n = MAP;
+    for (let l = 1; l <= 3; l++) {
+      const m = n >> 1, dst = new Uint32Array(m * m);
+      for (let y = 0; y < m; y++)
+        for (let x = 0; x < m; x++) {
+          const a = src[2 * y * n + 2 * x], b = src[2 * y * n + 2 * x + 1], c = src[(2 * y + 1) * n + 2 * x], d = src[(2 * y + 1) * n + 2 * x + 1];
+          const r = ((a & 255) + (b & 255) + (c & 255) + (d & 255)) >> 2;
+          const gg = (((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((d >> 8) & 255)) >> 2;
+          const bb = (((a >> 16) & 255) + ((b >> 16) & 255) + ((c >> 16) & 255) + ((d >> 16) & 255)) >> 2;
+          dst[y * m + x] = (0xff000000 | (bb << 16) | (gg << 8) | r) >>> 0;
+        }
+      out.push(dst);
+      src = dst;
+      n = m;
+    }
+    return out;
+  }
+
+  // ---- ayudantes de texturas 16-bit ----
+  const BAYER4 = [
+    [0 / 16, 8 / 16, 2 / 16, 10 / 16],
+    [12 / 16, 4 / 16, 14 / 16, 6 / 16],
+    [3 / 16, 11 / 16, 1 / 16, 9 / 16],
+    [15 / 16, 7 / 16, 13 / 16, 5 / 16],
+  ];
+  const WRAP9 = [];
+  for (const ox of [-64, 0, 64]) for (const oy of [-64, 0, 64]) WRAP9.push([ox, oy]);
+  const HEDGE_BLOBS = (() => {
+    let s0 = 99173;
+    const r = () => ((s0 = (s0 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const out = [];
+    for (let i = 0; i < 22; i++) out.push([r() * 64, r() * 64, 7 + r() * 7]);
+    return out.sort((a, b) => a[1] - b[1]);
+  })();
+  const shade = (c, f) => [clamp(c[0] * f, 0, 255) | 0, clamp(c[1] * f, 0, 255) | 0, clamp(c[2] * f, 0, 255) | 0];
+  // ruido de valor suave y periódico en [0,1]
+  function smoothNoise(w, h, cell, sd) {
+    let s0 = sd * 7919 + 1;
+    const r = () => ((s0 = (s0 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
+    const grid = new Float32Array(gw * gh).map(() => r());
+    const out = new Float32Array(w * h);
+    const sm = (t) => t * t * (3 - 2 * t);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const gx = x / cell, gy = y / cell;
+        const x0 = Math.floor(gx), y0 = Math.floor(gy);
+        const tx = sm(gx - x0), ty = sm(gy - y0);
+        const v = (i, j) => grid[((j + gh) % gh) * gw + ((i + gw) % gw)];
+        out[y * w + x] = lerp(lerp(v(x0, y0), v(x0 + 1, y0), tx), lerp(v(x0, y0 + 1), v(x0 + 1, y0 + 1), tx), ty);
+      }
+    return out;
+  }
+  function pixelTile(w, h, painter) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    const d = g.createImageData(w, h);
+    const put = (x, y, col) => {
+      const i = (y * w + x) * 4;
+      d.data[i] = col[0];
+      d.data[i + 1] = col[1];
+      d.data[i + 2] = col[2];
+      d.data[i + 3] = 255;
+    };
+    painter(0, 0, put);
+    g.putImageData(d, 0, 0);
+    return c;
+  }
+  // camino paralelo al eje de la pista, desplazado d texeles hacia la derecha
+  function pathOffset(g, d) {
+    g.beginPath();
+    for (let i = 0; i < T.n; i++) {
+      const a = T.ca[i];
+      const x = T.cx[i] - Math.sin(a) * d, y = T.cy[i] + Math.cos(a) * d;
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    }
+    g.closePath();
+  }
+
   function pathOn(g) {
     g.beginPath();
     g.moveTo(T.cx[0], T.cy[0]);
@@ -215,78 +306,184 @@
     const tc = document.createElement("canvas");
     tc.width = tc.height = MAP;
     const g = tc.getContext("2d");
-    const hedge = tileCanvas(16, 16, (q) => {
-      for (let y = 0; y < 16; y++)
-        for (let x = 0; x < 16; x++) {
-          const c = ((x >> 2) + (y >> 2)) & 1 ? P.hedgeA : P.hedgeB;
-          const f = 0.85 + rnd() * 0.3;
-          q.fillStyle = rgbStr(c, f);
-          q.fillRect(x, y, 1, 1);
+    const city = !!def.city;
+    // --- texturas 16-bit: tonos sombreados, tramado ordenado y ruido de baja frecuencia ---
+    const hedge = pixelTile(64, 64, (x, y, put) => {
+      // matorrales: copas redondas con luz desde arriba a la izquierda
+      const n = smoothNoise(64, 64, 16, 11);
+      for (let yy = 0; yy < 64; yy++)
+        for (let xx = 0; xx < 64; xx++) {
+          let best = null;
+          for (const b of HEDGE_BLOBS) {
+            for (const [ox, oy] of WRAP9) {
+              const dx = xx - (b[0] + ox), dy = yy - (b[1] + oy);
+              const d2 = dx * dx + dy * dy;
+              if (d2 < b[2] * b[2] && (!best || b[1] + oy > best.cy)) best = { cy: b[1] + oy, dx, dy, r: b[2] };
+            }
+          }
+          let l;
+          if (best) {
+            const nz = Math.sqrt(Math.max(0, 1 - (best.dx * best.dx + best.dy * best.dy) / (best.r * best.r)));
+            l = (-best.dx * 0.5 - best.dy * 0.7) / best.r + nz * 0.6;
+          } else l = -0.9;
+          l += (n[yy * 64 + xx] - 0.5) * 0.4 + (BAYER4[yy & 3][xx & 3] - 0.5) * 0.35;
+          const tone = l > 0.55 ? 1.28 : l > 0.15 ? 1.08 : l > -0.3 ? 0.9 : 0.68;
+          put(xx, yy, shade(P.hedgeA, tone));
         }
     });
-    const grass = tileCanvas(32, 32, (q) => {
-      for (let y = 0; y < 32; y++)
-        for (let x = 0; x < 32; x++) {
-          const c = (x >> 4) ^ (y >> 4) ? P.grassA : P.grassB;
-          q.fillStyle = rgbStr(c, 0.94 + rnd() * 0.12);
-          q.fillRect(x, y, 1, 1);
+    const grass = pixelTile(64, 64, (x, y, put) => {
+      const n = smoothNoise(64, 64, 16, 23);
+      for (let yy = 0; yy < 64; yy++)
+        for (let xx = 0; xx < 64; xx++) {
+          let c, t = 1 + (n[yy * 64 + xx] - 0.5) * 0.12;
+          if (city) {
+            // adoquines de plaza (hilada trabada) con junta oscura
+            const row = yy >> 2, bx = (xx + (row & 1) * 4) & 7;
+            const seam = (yy & 3) === 3 || bx === 7;
+            const pid = (row * 13 + ((xx + (row & 1) * 4) >> 3) * 7) % 5;
+            c = seam ? shade(P.grassB, 0.82) : shade(pid < 2 ? P.grassA : P.grassB, t + (pid - 2) * 0.025);
+            if (!seam && (yy & 3) === 0) c = shade(c, 1.06);
+          } else {
+            // franjas de corte de pasto en diagonal + briznas
+            const band = ((xx + yy) >> 4) & 1;
+            c = shade(band ? P.grassA : P.grassB, t + (BAYER4[yy & 3][xx & 3] - 0.5) * 0.05);
+          }
+          put(xx, yy, c);
+        }
+      if (!city)
+        for (let i = 0; i < 90; i++) {
+          const bx = (rnd() * 64) | 0, by = (rnd() * 63) | 0;
+          put(bx, by, shade(P.grassA, 1.22));
+          put(bx, (by + 1) & 63, shade(P.grassB, 0.78));
         }
     });
-    const asphalt = tileCanvas(16, 16, (q) => {
-      for (let y = 0; y < 16; y++)
-        for (let x = 0; x < 16; x++) {
-          const d = (rnd() - 0.5) * P.roadN;
-          q.fillStyle = `rgb(${P.road[0] + d | 0},${P.road[1] + d | 0},${P.road[2] + d | 0})`;
-          q.fillRect(x, y, 1, 1);
+    const asphalt = pixelTile(64, 64, (x, y, put) => {
+      const n = smoothNoise(64, 64, 32, 37), m = smoothNoise(64, 64, 8, 41);
+      for (let yy = 0; yy < 64; yy++)
+        for (let xx = 0; xx < 64; xx++) {
+          const g0 = (n[yy * 64 + xx] - 0.5) * 0.14 + (m[yy * 64 + xx] - 0.5) * 0.08;
+          const grain = rnd();
+          let t = 1 + g0 + (grain < 0.12 ? -0.09 : grain > 0.9 ? 0.1 : 0) + (BAYER4[yy & 3][xx & 3] - 0.5) * 0.04;
+          put(xx, yy, shade(P.road, t));
         }
+      // grietas de alquitrán sellado
+      for (let c = 0; c < 2; c++) {
+        let cx = rnd() * 64, cy = rnd() * 64, a = rnd() * TAU;
+        for (let i = 0; i < 16; i++) {
+          put(((cx | 0) + 64) & 63, ((cy | 0) + 64) & 63, shade(P.road, 0.84));
+          a += (rnd() - 0.5) * 1.1;
+          cx += Math.cos(a);
+          cy += Math.sin(a);
+        }
+      }
     });
     g.fillStyle = g.createPattern(hedge, "repeat");
     g.fillRect(0, 0, MAP, MAP);
-    if (def.city) paintCityBlocks(g);
+    if (city) paintCityBlocks(g);
     g.lineJoin = g.lineCap = "round";
-    // franja de pasto (zona lenta)
+    // franja de pasto (zona lenta), con un borde más oscuro hacia el seto
+    pathOn(g);
+    g.strokeStyle = rgbStr(P.hedgeB, 0.7);
+    g.lineWidth = Wd * 3.3 + 4;
+    g.stroke();
     pathOn(g);
     g.strokeStyle = g.createPattern(grass, "repeat");
     g.lineWidth = Wd * 3.3;
     g.stroke();
-    // flores / maceteros decorativos en el pasto
-    for (let i = 0; i < 260; i++) {
+    // flores / maceteros decorativos en el pasto (con sombra)
+    for (let i = 0; i < 300; i++) {
       const k = (rnd() * T.n) | 0;
       const side = rnd() < 0.5 ? -1 : 1;
       const off = Wd * 0.5 + 14 + rnd() * Wd * 0.9;
       const a = T.ca[k] + (Math.PI / 2) * side;
       const x = T.cx[k] + Math.cos(a) * off, y = T.cy[k] + Math.sin(a) * off;
       const fc = P.flowers[(rnd() * P.flowers.length) | 0];
-      g.fillStyle = rgbStr(fc);
-      for (let j = 0; j < 5; j++) g.fillRect((x + (rnd() - 0.5) * 8) | 0, (y + (rnd() - 0.5) * 8) | 0, 2, 2);
+      for (let j = 0; j < 5; j++) {
+        const fx = (x + (rnd() - 0.5) * 9) | 0, fy = (y + (rnd() - 0.5) * 9) | 0;
+        g.fillStyle = "rgba(0,0,0,0.22)";
+        g.fillRect(fx + 1, fy + 1, 2, 2);
+        g.fillStyle = rgbStr(fc);
+        g.fillRect(fx, fy, 2, 2);
+        g.fillStyle = rgbStr(fc, 1.25);
+        g.fillRect(fx, fy, 1, 1);
+      }
     }
-    // vereda (borde)
+    // vereda con juntas de baldosa
+    pathOn(g);
+    g.strokeStyle = rgbStr(P.sidewalk, 0.72);
+    g.lineWidth = Wd + 22;
+    g.stroke();
     pathOn(g);
     g.strokeStyle = rgbStr(P.sidewalk);
-    g.lineWidth = Wd + 18;
+    g.lineWidth = Wd + 20;
     g.stroke();
-    // solera roja/blanca
+    pathOn(g);
+    g.setLineDash([1, 7]);
+    g.lineCap = "butt";
+    g.strokeStyle = rgbStr(P.sidewalk, 0.84);
+    g.stroke();
+    g.setLineDash([]);
+    g.lineCap = "round";
+    // brillo exterior + solera con relieve
+    pathOn(g);
+    g.strokeStyle = rgbStr(P.curbB, 1.08);
+    g.lineWidth = Wd + 12;
+    g.stroke();
+    pathOn(g);
+    g.strokeStyle = rgbStr(P.curbB, 0.86);
+    g.lineWidth = Wd + 10;
+    g.stroke();
     pathOn(g);
     g.strokeStyle = rgbStr(P.curbB);
-    g.lineWidth = Wd + 10;
+    g.lineWidth = Wd + 8;
     g.stroke();
     pathOn(g);
     g.setLineDash([10, 10]);
     g.lineCap = "butt";
+    g.strokeStyle = rgbStr(P.curbA, 0.8);
+    g.lineWidth = Wd + 10;
+    g.stroke();
     g.strokeStyle = rgbStr(P.curbA);
+    g.lineWidth = Wd + 8;
     g.stroke();
     g.setLineDash([]);
     g.lineCap = "round";
-    // asfalto
+    // canaleta de sombra entre solera y asfalto
     pathOn(g);
-    g.strokeStyle = g.createPattern(asphalt, "repeat");
+    g.strokeStyle = "rgba(20,16,34,0.55)";
+    g.lineWidth = Wd + 3;
+    g.stroke();
+    // asfalto
+    const asP = g.createPattern(asphalt, "repeat");
+    pathOn(g);
+    g.strokeStyle = asP;
     g.lineWidth = Wd;
     g.stroke();
-    // línea central segmentada tenue
+    // líneas de borde blancas
+    pathOn(g);
+    g.strokeStyle = "rgba(236,236,228,0.9)";
+    g.lineWidth = Wd - 5;
+    g.stroke();
+    pathOn(g);
+    g.strokeStyle = asP;
+    g.lineWidth = Wd - 7;
+    g.stroke();
+    // huellas de neumático (más oscuras en la línea de carrera)
+    for (const lane of [-0.22, 0.22]) {
+      pathOffset(g, lane * Wd);
+      g.strokeStyle = "rgba(10,10,20,0.07)";
+      g.lineWidth = 7;
+      g.stroke();
+      pathOffset(g, lane * Wd);
+      g.strokeStyle = "rgba(10,10,20,0.06)";
+      g.lineWidth = 3;
+      g.stroke();
+    }
+    // línea central segmentada
     pathOn(g);
     g.setLineDash([12, 20]);
     g.lineCap = "butt";
-    g.strokeStyle = "rgba(235,235,235,0.45)";
+    g.strokeStyle = "rgba(240,240,232,0.7)";
     g.lineWidth = 2;
     g.stroke();
     g.setLineDash([]);
@@ -344,6 +541,8 @@
 
     const td = g.getImageData(0, 0, MAP, MAP);
     T.tex = new Uint32Array(td.data.buffer.slice(0));
+    T.mips = buildMips(T.tex);
+    T.fogRGB = P.haze;
 
     /* --- mapa de superficies --- */
     const mc = document.createElement("canvas");
@@ -519,67 +718,165 @@
     }
   }
 
-  // horizonte de ciudad: la cordillera de los Andes al oriente (x del mapa = este) y edificios de Las Condes
-  function paintCityPano(q, w, h) {
+  // horizonte de ciudad en dos capas con parallax:
+  //  - lejos (1280 px = 1 vuelta): la cordillera de los Andes al oriente (x del panorama = 0 mirando al este)
+  //  - cerca (1920 px = 1,5x): edificios de Las Condes y copas de árboles, que se desplazan más rápido al girar
+  function paintAndes(q, w, h) {
     seed = 31337;
-    // cordillera: más alta hacia el este (x=0 del panorama = mirando al este)
-    const ridge = [];
+    const ridge = [], hills = [];
     for (let x = 0; x < w; x++) {
       const a = (x / w) * TAU;
       const east = Math.max(0, Math.cos(a)) ** 0.7;
       const r = Math.sin(a * 7) * 4 + Math.sin(a * 13 + 1) * 3 + Math.sin(a * 29 + 2) * 1.5 + Math.abs(Math.sin(a * 5)) * 5;
-      ridge.push(h - 16 - east * 16 - r * (0.3 + east * 0.6));
+      ridge.push(h - 14 - east * 22 - r * (0.35 + east * 0.7));
+      hills.push(h - 6 - Math.abs(Math.sin(a * 9 + 0.5)) * 5 - Math.sin(a * 23) * 1.5);
     }
+    const base = [122, 140, 176], dark = [98, 112, 150];
     for (let x = 0; x < w; x++) {
       const top = Math.round(ridge[x]);
-      q.fillStyle = "#7f8fae";
-      q.fillRect(x, top, 1, h - top);
-      // sombra en las laderas
-      if (ridge[(x + 1) % w] < ridge[x]) {
-        q.fillStyle = "#6c7b9a";
-        q.fillRect(x, top + 2, 1, h - top);
+      const slope = ridge[(x + 1) % w] - ridge[(x + w - 1) % w];
+      for (let y = top; y < h; y++) {
+        const depth = (y - top) / Math.max(1, h - top);
+        // ladera iluminada (poniente) vs. en sombra, con tramado y neblina hacia la base
+        let c = slope > 0.25 ? dark : base;
+        const d = BAYER4[y & 3][x & 3];
+        if (Math.abs(slope) < 0.25 && d < 0.5) c = dark;
+        const hz = clamp(depth * 1.3 - d * 0.3, 0, 1);
+        q.fillStyle = rgbStr([lerp(c[0], 176, hz * 0.6), lerp(c[1], 200, hz * 0.6), lerp(c[2], 228, hz * 0.6)]);
+        q.fillRect(x, y, 1, 1);
       }
-      // nieve en las cumbres altas
-      const snow = h - 36 - top;
+      // nieve en las cumbres altas, con borde tramado
+      const snow = h - 40 - top;
       if (snow > 0) {
-        q.fillStyle = "#f2f6fb";
-        q.fillRect(x, top, 1, Math.min(4, snow * 0.5 + 1));
+        const sh = Math.min(7, snow * 0.6 + 1);
+        for (let y = 0; y < sh; y++) {
+          const edge = y > sh - 2 && BAYER4[(top + y) & 3][x & 3] < 0.5;
+          if (edge) continue;
+          q.fillStyle = slope > 0.25 ? "#cfd9ec" : "#f4f8fc";
+          q.fillRect(x, top + y, 1, 1);
+        }
+      }
+      // cerros más cercanos (precordillera)
+      const ht = Math.round(hills[x]);
+      for (let y = ht; y < h; y++) {
+        q.fillStyle = (y + x) & 1 && y === ht ? "#8fa5a0" : y - ht < 2 ? "#7d958e" : "#6f8781";
+        q.fillRect(x, y, 1, 1);
       }
     }
-    // edificios
-    const cols = [[196, 190, 178], [168, 172, 182], [150, 156, 170], [210, 204, 186], [120, 130, 148]];
-    let x = 0;
-    while (x < w - 8) {
-      const bw = 10 + ((rnd() * 22) | 0);
-      if (x + bw > w) break;
-      const tall = rnd() < 0.25;
-      const bh = tall ? 26 + rnd() * 18 : 8 + rnd() * 14;
-      const c = cols[(rnd() * cols.length) | 0];
+  }
+  function paintCityNear(q, w, h) {
+    seed = 4711;
+    const cols = [[214, 206, 188], [182, 186, 198], [160, 168, 184], [222, 214, 192], [132, 144, 164], [196, 176, 150]];
+    const glass = [[92, 140, 196], [70, 112, 168], [120, 170, 214]];
+    let x = 2;
+    while (x < w - 10) {
+      const bw = 12 + ((rnd() * 24) | 0);
+      if (x + bw > w - 2) break;
+      const tall = rnd() < 0.28, tower = tall && rnd() < 0.45;
+      const bh = tall ? 30 + rnd() * 20 : 10 + rnd() * 16;
       const y0 = Math.round(h - bh);
-      q.fillStyle = rgbStr(c, 0.8);
-      q.fillRect(x, y0, bw, h - y0);
-      q.fillStyle = rgbStr(c);
-      q.fillRect(x, y0, bw - 2, h - y0);
-      q.fillStyle = tall ? "#5b7fa8" : "#6c7486";
-      for (let yy = y0 + 3; yy < h - 3; yy += 4)
-        for (let xx = x + 2; xx < x + bw - 3; xx += 3) q.fillRect(xx, yy, 1, 2);
-      x += bw + ((rnd() * 10) | 0);
+      const c = cols[(rnd() * cols.length) | 0];
+      if (tower) {
+        // torre de vidrio con reflejo en degradé tramado
+        const gc = glass[(rnd() * glass.length) | 0];
+        for (let yy = y0; yy < h; yy++)
+          for (let xx = x; xx < x + bw; xx++) {
+            const t = (yy - y0) / bh;
+            const side = xx >= x + bw - 3;
+            let f = 1.25 - t * 0.5 + (BAYER4[yy & 3][xx & 3] - 0.5) * 0.12;
+            if (side) f *= 0.72;
+            if ((xx - x) % 4 === 3) f *= 0.86;
+            q.fillStyle = rgbStr(gc, f);
+            q.fillRect(xx, yy, 1, 1);
+          }
+        q.fillStyle = rgbStr(gc, 1.45);
+        q.fillRect(x, y0, bw - 3, 1);
+        // reflejo diagonal
+        q.fillStyle = "rgba(255,255,255,0.28)";
+        for (let i = 0; i < bh; i += 1) q.fillRect(x + 2 + ((i * 0.5) | 0) % (bw - 4), y0 + i, 2, 1);
+      } else {
+        q.fillStyle = rgbStr(c, 0.74);
+        q.fillRect(x + bw - 3, y0 + 1, 3, h - y0); // lado en sombra
+        q.fillStyle = rgbStr(c);
+        q.fillRect(x, y0, bw - 3, h - y0);
+        q.fillStyle = rgbStr(c, 1.12);
+        q.fillRect(x, y0, bw - 3, 1); // cornisa iluminada
+        q.fillStyle = rgbStr(c, 0.86);
+        q.fillRect(x, y0 + 1, bw - 3, 1);
+        // ventanas con reflejo (claro arriba, oscuro abajo)
+        for (let yy = y0 + 4; yy < h - 4; yy += 5)
+          for (let xx = x + 2; xx < x + bw - 5; xx += 4) {
+            q.fillStyle = "#9cc4e8";
+            q.fillRect(xx, yy, 2, 1);
+            q.fillStyle = "#4e6688";
+            q.fillRect(xx, yy + 1, 2, 2);
+          }
+        // detalles de techo: estanque de agua o antena
+        if (rnd() < 0.5) {
+          q.fillStyle = "#6a6f7c";
+          q.fillRect(x + 3, y0 - 3, 5, 3);
+          q.fillStyle = "#8a90a0";
+          q.fillRect(x + 3, y0 - 3, 5, 1);
+        } else if (tall) {
+          q.fillStyle = "#555a66";
+          q.fillRect(x + (bw >> 1), y0 - 6, 1, 6);
+          q.fillStyle = "#e8483f";
+          q.fillRect(x + (bw >> 1), y0 - 7, 1, 1);
+        }
+      }
+      x += bw + 2 + ((rnd() * 14) | 0);
     }
-    // copas de árboles en primer plano
-    for (let i = 0; i < 160; i++) {
-      const tx = (rnd() * w) | 0, r = 3 + rnd() * 4;
-      q.fillStyle = rnd() < 0.5 ? "#2f7d32" : "#3f8f3a";
-      q.beginPath();
-      q.arc(tx, h - 1, r, 0, TAU);
-      q.fill();
+    // copas de árboles en primer plano, sombreadas
+    for (let i = 0; i < 240; i++) {
+      const tx = (rnd() * w) | 0, r = 3 + rnd() * 5;
+      const cy = h - 1 + rnd() * 2;
+      for (let yy = Math.floor(cy - r); yy < h; yy++)
+        for (let xx = Math.floor(tx - r); xx <= tx + r; xx++) {
+          const dx = xx - tx, dy = yy - cy;
+          if (dx * dx + dy * dy > r * r) continue;
+          const l = (-dx * 0.5 - dy * 0.8) / r + (BAYER4[yy & 3][(xx + w) & 3] - 0.5) * 0.5;
+          q.fillStyle = l > 0.45 ? "#5fae4a" : l > 0 ? "#3f8f3a" : l > -0.4 ? "#2f7532" : "#225a28";
+          q.fillRect(((xx % w) + w) % w, yy, 1, 1);
+        }
+    }
+  }
+  // nubes pixel-art sombreadas (capa lenta del cielo)
+  function paintClouds(q, w, h) {
+    seed = 8080;
+    for (let c = 0; c < 9; c++) {
+      const cx = rnd() * w, cy = 10 + rnd() * (h - 22), n = 4 + ((rnd() * 4) | 0);
+      const puffs = [];
+      for (let i = 0; i < n; i++) puffs.push([cx + (i - n / 2) * 7 + rnd() * 4, cy - Math.sin((i / (n - 1)) * Math.PI) * 5 + rnd() * 2, 5 + rnd() * 4]);
+      const flat = cy + 5;
+      for (let yy = 0; yy < h; yy++)
+        for (let xx = Math.floor(cx - n * 6 - 10); xx < cx + n * 6 + 10; xx++) {
+          if (yy > flat) continue;
+          let inside = false, l = -1;
+          for (const [px, py, r] of puffs) {
+            const dx = xx - px, dy = yy - py;
+            if (dx * dx + dy * dy < r * r) {
+              inside = true;
+              l = Math.max(l, (-dx * 0.3 - dy * 0.9) / r);
+            }
+          }
+          if (!inside) continue;
+          const d = BAYER4[yy & 3][(xx + 64) & 3];
+          const v = l + (d - 0.5) * 0.5;
+          q.fillStyle = yy > flat - 2 ? "#bcd2ec" : v > 0.15 ? "#ffffff" : v > -0.35 ? "#e6eef8" : "#c8daf0";
+          q.fillRect(((xx % w) + w) % w, yy, 1, 1);
+        }
     }
   }
 
   function buildPanorama(def) {
     const P = def.pal;
+    T.clouds = tileCanvas(960, 48, (q) => paintClouds(q, 960, 48));
+    T.panoNear = null;
+    T.skyCache = {};
     if (def.city) {
-      T.panoH = 56;
-      T.pano = tileCanvas(T.panoW, T.panoH, (q) => paintCityPano(q, T.panoW, T.panoH));
+      T.panoH = 64;
+      T.pano = tileCanvas(T.panoW, T.panoH, (q) => paintAndes(q, T.panoW, T.panoH));
+      T.panoNear = tileCanvas(1920, 52, (q) => paintCityNear(q, 1920, 52));
       T.skyCol = P.sky;
       return;
     }
@@ -612,12 +909,13 @@
           } else q.drawImage(img, 0, sy, img.width, sh, i * tw, 0, tw, th);
           q.restore();
         }
-        // posterizar un poco para el look 16-bit
+        // posterizar a 15 bits para el look 16-bit
         const d = q.getImageData(0, 0, T.panoW, th);
         for (let i = 0; i < d.data.length; i += 4) {
-          d.data[i] = d.data[i] & 0xf0;
-          d.data[i + 1] = d.data[i + 1] & 0xf0;
-          d.data[i + 2] = d.data[i + 2] & 0xf0;
+          // color de 15 bits (5 bits por canal), como la paleta de la SNES
+          d.data[i] = d.data[i] & 0xf8;
+          d.data[i + 1] = d.data[i + 1] & 0xf8;
+          d.data[i + 2] = d.data[i + 2] & 0xf8;
         }
         q.putImageData(d, 0, 0);
       });
@@ -660,46 +958,55 @@
   const OBJ_SPR = {};
   function buildObjectSprites() {
     seed = 777;
+    // árbol frondoso: copa de varias esferas con luz arriba-izquierda, 4 tonos y tramado
+    const leafTones = ["#1d5226", "#2a6e30", "#3a8c3a", "#58aa45", "#86cc5c"];
     OBJ_SPR.tree = crisp(
       tileCanvas(28, 40, (q) => {
-        q.fillStyle = "#6b4426";
+        q.fillStyle = "#5a3820";
         q.fillRect(12, 24, 5, 15);
-        q.fillStyle = "#83562f";
+        q.fillStyle = "#8a5c33";
         q.fillRect(12, 24, 2, 15);
-        const blobs = [[14, 14, 11], [8, 19, 7], [20, 19, 7], [14, 7, 7]];
-        for (const [x, y, r] of blobs) {
-          q.fillStyle = "#2f7d32";
-          q.beginPath();
-          q.arc(x, y, r, 0, TAU);
-          q.fill();
-        }
-        for (let i = 0; i < 70; i++) {
-          const x = 4 + rnd() * 20, y = 2 + rnd() * 24;
-          q.fillStyle = rnd() < 0.5 ? "#4caf50" : "#256b29";
-          if (Math.hypot(x - 14, y - 14) < 11) q.fillRect(x | 0, y | 0, 2, 2);
-        }
-        q.fillStyle = "#7ed957";
-        q.fillRect(9, 6, 3, 2);
-        q.fillRect(7, 14, 2, 2);
+        q.fillStyle = "#3f2716";
+        q.fillRect(16, 26, 1, 13);
+        const blobs = [[8, 20, 7], [20, 20, 7], [14, 15, 10], [14, 8, 7]];
+        for (let y = 0; y < 30; y++)
+          for (let x = 0; x < 28; x++) {
+            let hit = null;
+            for (const bl of blobs) {
+              const dx = x - bl[0], dy = y - bl[1];
+              if (dx * dx + dy * dy <= bl[2] * bl[2]) hit = [dx, dy, bl[2]];
+            }
+            if (!hit) continue;
+            const [dx, dy, r] = hit;
+            const nz = Math.sqrt(Math.max(0, 1 - (dx * dx + dy * dy) / (r * r)));
+            let l = (-dx * 0.55 - dy * 0.75) / r * 0.8 + nz * 0.5 - 0.15 + (BAYER4[y & 3][x & 3] - 0.5) * 0.45 + (rnd() - 0.5) * 0.3;
+            const ti = l > 0.75 ? 4 : l > 0.4 ? 3 : l > 0.05 ? 2 : l > -0.35 ? 1 : 0;
+            q.fillStyle = leafTones[ti];
+            q.fillRect(x, y, 1, 1);
+          }
       })
     );
+    // pino en capas, cada piso con su sombra hacia la derecha
     OBJ_SPR.tree2 = crisp(
       tileCanvas(24, 44, (q) => {
-        q.fillStyle = "#5b3a1f";
+        q.fillStyle = "#4e321b";
         q.fillRect(10, 30, 4, 13);
+        q.fillStyle = "#7a5230";
+        q.fillRect(10, 30, 1, 13);
+        const pine = ["#123f26", "#1b5a34", "#267a44", "#3a9a58", "#6cc47c"];
         for (let i = 0; i < 4; i++) {
-          q.fillStyle = i % 2 ? "#1f6b3a" : "#2a8a4a";
-          q.beginPath();
-          q.moveTo(12, 2 + i * 6);
-          q.lineTo(22 - i, 16 + i * 5);
-          q.lineTo(2 + i, 16 + i * 5);
-          q.closePath();
-          q.fill();
-        }
-        for (let i = 0; i < 30; i++) {
-          q.fillStyle = "#47b56a";
-          const x = 6 + rnd() * 12, y = 8 + rnd() * 20;
-          q.fillRect(x | 0, y | 0, 1, 2);
+          const y0 = 2 + i * 6, y1 = 16 + i * 5, half = 10 - i;
+          for (let y = y0; y <= y1; y++) {
+            const t = (y - y0) / (y1 - y0);
+            const hw = Math.round(t * half);
+            for (let x = 12 - hw; x <= 12 + hw; x++) {
+              const u = hw ? (x - 12) / hw : 0; // -1 izquierda (luz) .. 1 derecha (sombra)
+              let l = -u * 0.8 + (1 - t) * 0.3 - (t > 0.85 ? 0.5 : 0) + (BAYER4[y & 3][x & 3] - 0.5) * 0.5;
+              const ti = l > 0.6 ? 4 : l > 0.2 ? 3 : l > -0.2 ? 2 : l > -0.6 ? 1 : 0;
+              q.fillStyle = pine[ti];
+              q.fillRect(x, y, 1, 1);
+            }
+          }
         }
       })
     );
@@ -2045,20 +2352,31 @@
     const fx = Math.cos(cam.ang), fy = Math.sin(cam.ang);
     const rx = -fy, ry = fx;
     const camX = cam.x - fx * dist, camY = cam.y - fy * dist;
-    const tex = T.tex, outA = T.outA, outB = T.outB;
-    for (let row = hz + 1; row < vh; row++) {
-      const dy = row - hz;
+    const outA = T.outA, outB = T.outB;
+    const mips = T.mips;
+    const fog = T.fogRGB;
+    for (let brow = (hz + 1) * RS; brow < vh * RS; brow++) {
+      const dy = brow / RS - hz;
       const z = (H * F) / dy;
-      const scale = z / F;
-      let wx = camX + fx * z - rx * (LW / 2) * scale;
-      let wy = camY + fy * z - ry * (LW / 2) * scale;
+      const scale = z / F / RS; // texeles por pixel del buffer
+      let wx = camX + fx * z - rx * (LW / 2) * scale * RS;
+      let wy = camY + fy * z - ry * (LW / 2) * scale * RS;
       const sx = rx * scale, sy = ry * scale;
-      let o = (vy + row) * LW;
-      for (let col = 0; col < LW; col++) {
+      // nivel de mipmap según cuántos texeles cubre cada pixel (evita el "ruido" a lo lejos)
+      let lv = 0;
+      if (scale > 1.35) lv = scale > 2.7 ? (scale > 5.4 ? 3 : 2) : 1;
+      const tex = mips[lv], side = MAP >> lv;
+      // neblina de distancia (perspectiva atmosférica)
+      const fa = clamp((z - 200) / 640, 0, 0.42);
+      const fr = fog[0] * fa, fg = fog[1] * fa, fbb = fog[2] * fa, ka = 1 - fa;
+      let o = (vy * RS + brow) * BW;
+      for (let col = 0; col < BW; col++) {
         const ix = wx | 0, iy = wy | 0;
-        if (ix >= 0 && iy >= 0 && ix < MAP && iy < MAP) fb[o] = tex[iy * MAP + ix];
-        else fb[o] = (((ix >> 3) + (iy >> 3)) & 1) ? outA : outB;
-        o++;
+        let c;
+        if (ix >= 0 && iy >= 0 && ix < MAP && iy < MAP) c = tex[(iy >> lv) * side + (ix >> lv)];
+        else c = (((ix >> 3) + (iy >> 3)) & 1) ? outA : outB;
+        if (fa > 0) c = 0xff000000 | (((((c >> 16) & 255) * ka + fbb) | 0) << 16) | (((((c >> 8) & 255) * ka + fg) | 0) << 8) | (((c & 255) * ka + fr) | 0);
+        fb[o++] = c;
         wx += sx;
         wy += sy;
       }
@@ -2066,32 +2384,67 @@
     return { camX, camY, fx, fy, rx, ry, F, H, hz };
   }
 
+  // cielo en bandas de degradé con tramado ordenado (estilo HDMA de la SNES), cacheado por altura
+  function skyBands(hz) {
+    const key = hz + ":" + (T.skyCol || []).join(",");
+    if (T.skyCache[key]) return T.skyCache[key];
+    const top = T.def.pal.skyTop, bot = T.skyCol || T.def.pal.sky, haze = T.def.pal.haze;
+    const H = (hz + 1) * RS;
+    const c = tileCanvas(BW, H, (q) => {
+      const d = q.createImageData(BW, H);
+      const bands = 14;
+      for (let y = 0; y < H; y++) {
+        const t = y / (H - 1);
+        const ft = t * bands;
+        for (let x = 0; x < BW; x++) {
+          let b = Math.floor(ft);
+          if (ft - b > BAYER4[y & 3][x & 3]) b++;
+          const u = Math.min(1, b / bands);
+          // arriba azul intenso -> color de cielo -> neblina clara pegada al horizonte
+          const col = u < 0.75 ? [lerp(top[0], bot[0], u / 0.75), lerp(top[1], bot[1], u / 0.75), lerp(top[2], bot[2], u / 0.75)] : [lerp(bot[0], haze[0], (u - 0.75) / 0.25), lerp(bot[1], haze[1], (u - 0.75) / 0.25), lerp(bot[2], haze[2], (u - 0.75) / 0.25)];
+          const i = (y * BW + x) * 4;
+          d.data[i] = col[0] & 0xf8;
+          d.data[i + 1] = col[1] & 0xf8;
+          d.data[i + 2] = col[2] & 0xf8;
+          d.data[i + 3] = 255;
+        }
+      }
+      q.putImageData(d, 0, 0);
+    });
+    T.skyCache[key] = c;
+    return c;
+  }
+
+  // dibuja una capa de 360°: su ancho en px equivale a una vuelta multiplicado por (ancho / 1280)
+  function drawLayer(img, ang, y, drift = 0) {
+    const w = img.width;
+    let off = ((ang / TAU) * w + drift) % w;
+    if (off < 0) off += w;
+    off = Math.round(off - LW / 2);
+    for (let x = -off - w; x < LW; x += w) if (x + w > 0) lctx.drawImage(img, x, y);
+  }
+
   function drawSky(vy, vh, P, cam) {
     const hz = P.hz;
-    const sky = T.skyCol || T.def.pal.sky;
     lctx.save();
     lctx.beginPath();
     lctx.rect(0, vy, LW, vh);
     lctx.clip();
-    const grd = lctx.createLinearGradient(0, vy, 0, vy + hz);
-    grd.addColorStop(0, rgbStr(T.def.pal.skyTop));
-    grd.addColorStop(1, rgbStr(sky));
-    lctx.fillStyle = grd;
-    lctx.fillRect(0, vy, LW, hz + 1);
-    // panorama 360°: 1280 px = una vuelta completa (FOV 90° = 320 px)
-    const ph = T.panoH;
-    let off = ((cam.ang / TAU) * T.panoW) % T.panoW;
-    if (off < 0) off += T.panoW;
-    off = Math.round(off - LW / 2);
-    const y = vy + hz + 1 - ph;
-    for (let x = -off - T.panoW; x < LW; x += T.panoW) if (x + T.panoW > 0) lctx.drawImage(T.pano, x, y);
+    lctx.drawImage(skyBands(hz), 0, vy, LW, hz + 1);
+    // nubes: capa lenta (0,75x) que además avanza con el viento
+    drawLayer(T.clouds, cam.ang, vy + Math.max(0, hz - T.panoH - 30), K.t * 2.5);
+    // panorama principal: 1280 px = una vuelta completa (FOV 90° = 320 px)
+    drawLayer(T.pano, cam.ang, vy + hz + 1 - T.panoH);
+    // capa cercana (1,5x): se desplaza más rápido al girar -> parallax
+    if (T.panoNear) drawLayer(T.panoNear, cam.ang, vy + hz + 1 - T.panoNear.height);
     // neblina en el horizonte
-    const hzG = lctx.createLinearGradient(0, vy + hz - 2, 0, vy + hz + 26);
+    const hzG = lctx.createLinearGradient(0, vy + hz - 4, 0, vy + hz + 30);
     const hc = T.def.pal.haze;
-    hzG.addColorStop(0, `rgba(${hc[0]},${hc[1]},${hc[2]},0.55)`);
+    hzG.addColorStop(0, `rgba(${hc[0]},${hc[1]},${hc[2]},0.5)`);
+    hzG.addColorStop(0.25, `rgba(${hc[0]},${hc[1]},${hc[2]},0.3)`);
     hzG.addColorStop(1, `rgba(${hc[0]},${hc[1]},${hc[2]},0)`);
     lctx.fillStyle = hzG;
-    lctx.fillRect(0, vy + hz - 2, LW, 28);
+    lctx.fillRect(0, vy + hz - 4, LW, 34);
     lctx.restore();
   }
 
