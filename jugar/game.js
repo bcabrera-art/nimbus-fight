@@ -5058,19 +5058,23 @@
         this.readCommands(this.ctl, game.time);
       }
 
-      // En fase "¡ACABA CON ÉL!": detectar Humillación o Remate Brutal
+      // En fase "¡ACABA CON ÉL!": cualquier botón de remate/ataque/poder ejecuta la NIMBUSALITY propia del luchador
       if (game.phase === "finish" && game.finish && game.finish.w === this) {
         const finTarget = opp || game.finish.l;
-        // Más permisivo: antes un golpe fuerte sin el ↓↓ exacto mataba al rival sin remate.
-        // Ahora cualquier golpe FUERTE (V/B · Y/B del mando), C, P, M o H hace la NIMBUSALITY,
-        // y cualquier golpe débil (F/G · X/A) o R/Espacio hace la HUMILLACIÓN, con o sin ↓↓.
         const soloFinishKeys = game.mode !== 1 && !this.cpu && (jp("KeyP") || jp("KeyM"));
-        if (finTarget && (this.ctl.fatalKey || this.ctl.ultraKey || soloFinishKeys || this.ctl.hpunch || this.ctl.hkick)) {
+        const anyFinishBtn =
+          this.ctl.fatalKey ||
+          this.ctl.ultraKey ||
+          soloFinishKeys ||
+          this.ctl.hpunch ||
+          this.ctl.hkick ||
+          this.ctl.special ||
+          this.ctl.superKey ||
+          this.ctl.powerKey ||
+          this.ctl.kick ||
+          this.ctl.punch;
+        if (finTarget && anyFinishBtn) {
           startHumil(this, finTarget, "fatal");
-          return;
-        }
-        if (finTarget && (this.ctl.special || this.ctl.superKey || this.ctl.kick || this.ctl.punch)) {
-          startHumil(this, finTarget, "humil");
           return;
         }
       }
@@ -7482,10 +7486,11 @@
     popText(W / 2, 230, "¡ACABA CON ÉL!", { size: 70, color: "#ff2a2a", life: 1.5, vy: 0 });
   }
 
-  function startHumil(winner, loser, mode = "humil") {
+  function startHumil(winner, loser, mode = "fatal") {
     if (!winner || !loser) return;
-    const isFatal = mode === "fatal";
-    const name = (isFatal ? winner.def?.fatalName : winner.def?.humilName) || "¡REMATE FINAL!";
+    // Cada luchador ejecuta siempre su propia NIMBUSALITY personalizada (sin pelotón genérico de bicis)
+    const isFatal = true;
+    const name = winner.def?.fatalName || winner.def?.fatalMove?.name?.toUpperCase() || "¡REMATE FINAL!";
     game.finish = null;
     game.phase = "humil";
     game.humil = {
@@ -8361,11 +8366,20 @@
       if (fm.kind === "closepanes" || fm.kind === "uctartida" || fm.kind === "manga") {
         // Se dibujan en primer plano (sobre los luchadores) en drawHumilFront
       } else if (optIm && t > 0.2 && t < 2.6 && !["whistle", "boulder", "solar", "wheelie", "monumental"].includes(fm.kind)) {
+        if (fm.kind === "zampedri") {
+          // Paranoia: Gesto de La Franja (banda azul y blanca cruzando el estadio) + El Toro Zampedri
+          ctx.save();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+          ctx.fillRect(0, 120, W, 170);
+          ctx.fillStyle = "rgba(11, 87, 183, 0.45)";
+          ctx.fillRect(0, 170, W, 70);
+          ctx.restore();
+        }
         const iw = optIm.naturalWidth || optIm.width;
         const ih = optIm.naturalHeight || optIm.height;
         const big = Math.max(iw, ih);
         const sc = big > 280 ? 280 / big : Math.max(1, Math.floor(280 / big));
-        const bottomY = fm.kind === "zampedri" || fm.kind === "boulder" ? lerp(-20, GROUND + 10, clamp((t - 0.3) / 1.5, 0, 1)) : GROUND + 10;
+        const bottomY = fm.kind === "zampedri" ? lerp(-20, GROUND + 10, clamp((t - 0.3) / 1.5, 0, 1)) : GROUND + 10;
         drawPxSprite(optIm, l.x, bottomY, sc, false, "bottom");
       } else if (fm.kind === "solar") {
         // Benja: Energía solar (gran sol pixel-art + paneles solares que explotan)
@@ -11737,9 +11751,9 @@
     if (game.phase === "intro" && !isPresenting) {
       richText(isSmashMode() ? "¡¡FREE FOR ALL!!" : `RONDA ${game.round}`, W / 2, 175, 64, { color: "#ffd23b" });
     } else if (game.phase === "finish") {
+      const fnm = (game.finish?.w?.def?.fatalMove?.name || game.finish?.w?.def?.fatalName || "NIMBUSALITY").toUpperCase();
       richText("¡¡ACÁBALO WN!!", W / 2, 160, 56, { color: "#ff2a2a" });
-      glyphText("NIMBUSALITY: TECLA C / V / B  ·  MANDO [Y] / [B]", W / 2, 206, 13, "#ffe14a", "center");
-      glyphText("HUMILLACIÓN: TECLA R / F / G  ·  MANDO [RT] / [X] / [A]", W / 2, 230, 13, "#9fe3ff", "center");
+      glyphText(`NIMBUSALITY: ${fnm}  ·  PULSA [C] O CUALQUIER GOLPE / PODER`, W / 2, 208, 12, "#ffe14a", "center");
     } else if (game.phase === "ko") {
       richText(isSmashMode() ? "¡¡FIN DEL COMBATE!!" : "¡¡K.O.!!", W / 2, 175, isSmashMode() ? 68 : 86, { color: "#ff2a2a", italic: true });
       if (game.winner) {
