@@ -5977,9 +5977,6 @@
         }
       }
 
-      // Props pixel-art 16-bit de los ataques de la Ficha (orca, tijeras, piscola, diplomas, puño de tinta...)
-      drawFichaProps(this, modeScale);
-
       // Estrellitas y pajaritos girando cuando está MAREADO o en ¡ACABA CON ÉL!
       if (this.state === "dizzy" || this.state === "finish") {
         for (let i = 0; i < 4; i++) {
@@ -11319,6 +11316,8 @@
     drawAssists();
     drawPuxUltraWorld(fighters);
     for (const f of fighters) f.draw();
+    // Props pixel-art 16-bit de los ataques (encima de ambos luchadores para que el rival no los tape)
+    for (const f of fighters) if (f && !f.gone && !f.eliminated) drawFichaProps(f, isSmashMode() ? SMASH_FIGHTER_SCALE : 1);
     if (game.humil) drawHumilFront(game.humil);
     drawIgnacioUltraWorld(fighters);
     drawProjectiles();
