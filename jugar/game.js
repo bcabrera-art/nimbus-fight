@@ -1781,11 +1781,11 @@
       ann_retador: "¡LLEGÓ OTRO CABRO AL CARRETE!",
     };
     const AUDIO_MAP = {
-      ann_pelea: "assets/voices/announcer/pelea.mp3",
-      ann_peleen: "assets/voices/announcer/pelea.mp3",
-      ann_ko: "assets/voices/announcer/ko.mp3",
-      ann_acaba_el: "assets/voices/announcer/acabalo.mp3",
-      ann_acabaconel: "assets/voices/announcer/acabalo.mp3",
+      ann_pelea: "assets/voices/announcer/pelea.mp3?v=el2",
+      ann_peleen: "assets/voices/announcer/pelea.mp3?v=el2",
+      ann_ko: "assets/voices/announcer/ko.mp3?v=el2",
+      ann_acaba_el: "assets/voices/announcer/acabalo.mp3?v=el2",
+      ann_acabaconel: "assets/voices/announcer/acabalo.mp3?v=el2",
     };
     if (MAP[kind]) {
       const audioUrl = AUDIO_MAP[kind] || null;
@@ -4182,7 +4182,7 @@
     const txt = lines[lineKey];
     if (!txt) return;
     const lang = lineKey === "intro" && f.def.voiceProfile?.introLang ? f.def.voiceProfile.introLang : opts.lang || null;
-    const audioUrl = BASE_ROSTER_KEYS.has(f.def.key) ? `assets/voices/${f.def.key}/${lineKey}.mp3` : null;
+    const audioUrl = BASE_ROSTER_KEYS.has(f.def.key) ? `assets/voices/${f.def.key}/${lineKey}.mp3?v=el2` : null;
     say(f, txt, life, Object.assign({ category: lineKey, lang, audioUrl }, opts));
   }
 
@@ -11400,7 +11400,7 @@
           speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, {
             prio: VOICE_PRIO.CRITICAL,
             forceInterrupt: true,
-            audioUrl: "assets/voices/announcer/pelea.mp3",
+            audioUrl: "assets/voices/announcer/pelea.mp3?v=el2",
           });
           popText(W / 2, H / 2 - 40, "¡PELEA CONCHETUMADRE!", { size: 64, color: "#ffd23b", life: 1.15, vy: 0 });
         };
@@ -11456,7 +11456,7 @@
             speakText(numWords[seq.cdNum] || String(seq.cdNum), 0.95, 1.12, true, false, {
               prio: VOICE_PRIO.CRITICAL,
               forceInterrupt: true,
-              audioUrl: `assets/voices/announcer/cd_${seq.cdNum}.mp3`,
+              audioUrl: `assets/voices/announcer/cd_${seq.cdNum}.mp3?v=el2`,
             });
           }
           seq.cdT += dt;
