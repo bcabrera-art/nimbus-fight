@@ -1709,6 +1709,15 @@
     let steer = (R ? 1 : 0) - (L ? 1 : 0);
     if (pd.steer) steer = pd.steer;
     else if (pd2.steer) steer = pd2.steer;
+    const tc = (solo || slot === 0) && host && host.touch && host.touch.active ? host.touch : null;
+    if (tc) {
+      const sx = host.getStickX ? host.getStickX() : 0;
+      if (Math.abs(sx) > 0.12) steer = sx;
+      if (tc.held && tc.held.has("kartGas")) G = true;
+      if (tc.held && tc.held.has("kartBrake")) B = true;
+      if (tc.held && tc.held.has("kartDrift")) D = true;
+      if (tc.tapped && tc.tapped.has("kartTurbo")) Tb = true;
+    }
     return {
       steer: clamp(steer, -1, 1),
       gas: G || !!pd.gas || !!pd2.gas,
@@ -3989,6 +3998,12 @@
       host = h;
       buildObjectSprites();
       buildItemSprites();
+    },
+    isRacing() {
+      return K.state === "race" && !K.paused;
+    },
+    isTitle() {
+      return K.state === "title";
     },
     enter() {
       K.state = "title";

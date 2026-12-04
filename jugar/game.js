@@ -515,7 +515,8 @@
 
   function syncMobilePadUI() {
     if (!touch.active || !padEls.root) return;
-    const padScene = game.scene === "fight" ? (game.paused ? "pause" : "fight") : "menu";
+    const kartRacing = game.scene === "kart" && window.NIMBUS_KART && window.NIMBUS_KART.isRacing && window.NIMBUS_KART.isRacing();
+    const padScene = game.scene === "fight" ? (game.paused ? "pause" : "fight") : kartRacing ? "kart" : "menu";
     if (padUiCache.padScene !== padScene) {
       padUiCache.padScene = padScene;
       padEls.root.dataset.padScene = padScene;
@@ -580,6 +581,9 @@
       } else if (game.scene === "pad") {
         auxLabel = "SWAP";
         auxHidden = false;
+      } else if (game.scene === "kart" && window.NIMBUS_KART && window.NIMBUS_KART.isTitle && window.NIMBUS_KART.isTitle()) {
+        auxLabel = "CC";
+        auxHidden = false;
       }
       if (padUiCache.auxHidden !== auxHidden) {
         padUiCache.auxHidden = auxHidden;
@@ -616,6 +620,7 @@
       else if (menuId === "aux") {
         if (game.scene === "select") justPressed["KeyC"] = true;
         else if (game.scene === "menu" || game.scene === "pad") justPressed["Tab"] = true;
+        else if (game.scene === "kart") pressed.add("tab");
       }
       return;
     }
@@ -623,6 +628,7 @@
     if (utilId) {
       if (utilId === "pause") {
         justPressed["Escape"] = true;
+        if (game.scene === "kart") pressed.add("escape");
       } else if (utilId === "resume") {
         game.paused = false;
         SFX.select();
@@ -14964,6 +14970,8 @@
         keys,
         pressed,
         mouse,
+        touch,
+        getStickX: () => (touch.active ? Math.max(-1, Math.min(1, STICK.dx / FIGHT_HOME.r)) : 0),
         CHARS,
         ROSTER,
         isLocked: (k) => isCharLocked(k),
