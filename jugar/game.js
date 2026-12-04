@@ -9638,6 +9638,7 @@
     }
 
     netAcc = 0;
+    game.onlinePausedBy = null;
     game.onlineRematchLocal = false;
     game.onlineRematchRemote = false;
     game.round = 1;
@@ -10052,6 +10053,12 @@
       } else if (msg.t === "start_fight" && isOnlineMode()) {
         NET.resetMatch(msg.seed, msg.delay);
         startMatch();
+      } else if (msg.t === "pause" && isOnlineMode()) {
+        game.paused = !!msg.paused;
+        game.onlinePausedBy = msg.paused ? (msg.by ?? 0) : null;
+        netAcc = 0;
+        NET.waitingRemote = false;
+        SFX.select();
       } else if (msg.t === "rematch" && isOnlineMode()) {
         game.onlineRematchRemote = true;
         if (NET.isHost() && game.onlineRematchLocal) {
@@ -11879,10 +11886,27 @@
     const fighters = game.fighters && game.fighters.length ? game.fighters : [p1, p2].filter(Boolean);
     const online = isOnlineMode();
 
-    // Pausa (ESC) o Lista de Movimientos (F1) — en modo online ESC abre menú local sin congelar la red
+    // Pausa (ESC) sincronizada en modo online para congelar el combate en ambos lados
     if (jp("Escape")) {
-      game.paused = !game.paused;
-      SFX.select();
+      if (online) {
+        if (!game.paused) {
+          game.paused = true;
+          game.onlinePausedBy = NET.localSlot;
+          netAcc = 0;
+          NET.waitingRemote = false;
+          NET.send({ t: "pause", paused: true, by: NET.localSlot });
+          SFX.select();
+        } else if (game.onlinePausedBy === NET.localSlot || game.onlinePausedBy === null) {
+          game.paused = false;
+          game.onlinePausedBy = null;
+          netAcc = 0;
+          NET.send({ t: "pause", paused: false, by: NET.localSlot });
+          SFX.select();
+        }
+      } else {
+        game.paused = !game.paused;
+        SFX.select();
+      }
     }
     if (!online && jp("F1")) {
       game.movesReturn = "fight";
@@ -11901,47 +11925,52 @@
         setScene("onlineLobby");
         return;
       }
-      netAcc = Math.min(0.1, netAcc + dt);
-      let firstSubstep = true;
-      while (netAcc >= FIXED_DT) {
-        if (NET.shouldSendInput()) {
-          let localCtl = game.paused ? NET.emptyInput() : controlState("solo", true);
-          if (!firstSubstep && !game.paused) {
-            localCtl = {
-              left: localCtl.left,
-              right: localCtl.right,
-              down: localCtl.down,
-              up: false,
-              upHeld: localCtl.upHeld,
-              punch: false,
-              hpunch: false,
-              kick: false,
-              hkick: false,
-              special: false,
-              powerKey: false,
-              superKey: false,
-              ultraKey: false,
-              fatalKey: false,
-              taunt: false,
-              assist: false,
-              dash: false,
-            };
+      if (game.paused) {
+        netAcc = 0;
+        NET.waitingRemote = false;
+      } else {
+        netAcc = Math.min(0.1, netAcc + dt);
+        let firstSubstep = true;
+        while (netAcc >= FIXED_DT) {
+          if (NET.shouldSendInput()) {
+            let localCtl = controlState("solo", true);
+            if (!firstSubstep) {
+              localCtl = {
+                left: localCtl.left,
+                right: localCtl.right,
+                down: localCtl.down,
+                up: false,
+                upHeld: localCtl.upHeld,
+                punch: false,
+                hpunch: false,
+                kick: false,
+                hkick: false,
+                special: false,
+                powerKey: false,
+                superKey: false,
+                ultraKey: false,
+                fatalKey: false,
+                taunt: false,
+                assist: false,
+                dash: false,
+              };
+            }
+            NET.queueLocalInput(localCtl);
+            firstSubstep = false;
           }
-          NET.queueLocalInput(localCtl);
-          firstSubstep = false;
-        }
-        if (NET.canStep()) {
-          const pkt = NET.consumeFrame();
-          stepFightLogic(FIXED_DT, pkt.p1, pkt.p2);
-          if (pkt.frame > 0 && pkt.frame % 60 === 0 && game.phase === "fight") {
-            NET.reportChecksum(pkt.frame, computeOnlineChecksum());
+          if (NET.canStep()) {
+            const pkt = NET.consumeFrame();
+            stepFightLogic(FIXED_DT, pkt.p1, pkt.p2);
+            if (pkt.frame > 0 && pkt.frame % 60 === 0 && game.phase === "fight") {
+              NET.reportChecksum(pkt.frame, computeOnlineChecksum());
+            }
+            netAcc -= FIXED_DT;
+            if (game.scene !== "fight") return;
+          } else {
+            NET.waitingRemote = true;
+            netAcc = Math.min(netAcc, FIXED_DT);
+            break;
           }
-          netAcc -= FIXED_DT;
-          if (game.scene !== "fight") return;
-        } else {
-          NET.waitingRemote = true;
-          netAcc = Math.min(netAcc, FIXED_DT);
-          break;
         }
       }
     } else if (!game.paused) {
@@ -12160,10 +12189,61 @@
       ctx.fillStyle = "rgba(8, 4, 22, 0.82)";
       ctx.fillRect(0, 0, W, H);
       if (online) {
-        richText("COMBATE ONLINE EN CURSO", W / 2, 220, 48, { color: "#59ff9a" });
-        richText("PULSA [ESC] VOLVER AL COMBATE · [BACKSPACE] ABANDONAR SALA", W / 2, 315, 22, { color: "#ffffff" });
-        if (jp("Backspace")) {
+        const iPaused = game.onlinePausedBy === NET.localSlot || game.onlinePausedBy === null;
+        const pauserLabel = game.onlinePausedBy === 0 ? "JUGADOR 1 (HOST)" : "JUGADOR 2 (INVITADO)";
+        richText(iPaused ? "⏸ PAUSA ONLINE" : `⏸ PAUSADO POR ${pauserLabel}`, W / 2, 215, iPaused ? 54 : 42, { color: "#ffd23b" });
+        richText(
+          iPaused
+            ? "COMBATE CONGELADO PARA AMBOS · PULSA [ESC] PARA REANUDAR"
+            : "COMBATE CONGELADO · ESPERANDO QUE EL RIVAL REANUDE...",
+          W / 2,
+          290,
+          20,
+          { color: "#9fe3ff" }
+        );
+
+        const btnResume = { x: W / 2 - 220, y: 350, w: 205, h: 56 };
+        const btnLeave = { x: iPaused ? W / 2 + 15 : W / 2 - 140, y: 350, w: iPaused ? 225 : 280, h: 56 };
+        if (iPaused) {
+          const hovRes = mouseIn(btnResume.x, btnResume.y, btnResume.w, btnResume.h);
+          ctx.save();
+          ctlRoundRect(btnResume.x, btnResume.y, btnResume.w, btnResume.h, 10);
+          ctx.fillStyle = hovRes ? "#59ff9a" : "#3bff7a";
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#120c24";
+          ctx.stroke();
+          richText("▶ REANUDAR", btnResume.x + btnResume.w / 2, btnResume.y + btnResume.h / 2 + 2, 20, { color: "#120c24", stroke: false });
+          ctx.restore();
+          if (mouse.clicked && hovRes) {
+            game.paused = false;
+            game.onlinePausedBy = null;
+            netAcc = 0;
+            NET.send({ t: "pause", paused: false, by: NET.localSlot });
+            SFX.select();
+          }
+        }
+        const hovLeave = mouseIn(btnLeave.x, btnLeave.y, btnLeave.w, btnLeave.h);
+        ctx.save();
+        ctlRoundRect(btnLeave.x, btnLeave.y, btnLeave.w, btnLeave.h, 10);
+        ctx.fillStyle = hovLeave ? "#ff4d5e" : "#e8384f";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#120c24";
+        ctx.stroke();
+        richText("🚪 ABANDONAR", btnLeave.x + btnLeave.w / 2, btnLeave.y + btnLeave.h / 2 + 2, 20, { color: "#ffffff", stroke: "#120c24", lw: 3 });
+        ctx.restore();
+
+        pixelText(
+          iPaused ? "[ESC] REANUDAR  ·  [BACKSPACE] ABANDONAR SALA" : "[BACKSPACE] ABANDONAR SALA",
+          W / 2,
+          440,
+          11,
+          "#ffe14a"
+        );
+        if (jp("Backspace") || (mouse.clicked && hovLeave)) {
           game.paused = false;
+          game.onlinePausedBy = null;
           setScene("menu");
         }
       } else {
