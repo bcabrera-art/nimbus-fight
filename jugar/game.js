@@ -196,6 +196,7 @@
       hkick: ["b"],
       powerKey: ["x"],
       special: ["r", " "],
+      superKey: [],
       ultraKey: ["h"],
       fatalKey: ["c"],
       taunt: ["t"],
@@ -213,6 +214,7 @@
       hkick: [".", "4"],
       powerKey: ["i"],
       special: ["o", "5"],
+      superKey: [],
       ultraKey: ["6"],
       fatalKey: ["7"],
       taunt: ["p", "8"],
@@ -229,7 +231,8 @@
       kick: ["g", "j"],
       hkick: ["b", "k"],
       powerKey: ["o"],
-      special: ["r", "l", " "],
+      special: ["r", " "],
+      superKey: ["l"],
       ultraKey: ["m", "h"],
       fatalKey: ["c"],
       taunt: ["t"],
@@ -865,6 +868,7 @@
         taunt: edge.lb,
         assist: edge.rb,
         dash: edge.lt,
+        superKey: false,
         ultraKey: false,
         fatalKey: false,
       };
@@ -913,6 +917,7 @@
       hkick: anyPressed(...b.hkick),
       special: anyPressed(...b.special),
       powerKey: anyPressed(...(b.powerKey || [])),
+      superKey: anyPressed(...(b.superKey || [])),
       ultraKey: anyPressed(...(b.ultraKey || [])),
       fatalKey: anyPressed(...(b.fatalKey || [])),
       taunt: anyPressed(...b.taunt),
@@ -935,7 +940,7 @@
           STICK.upLatch = true;
         }
       } else STICK.upLatch = false;
-      for (const id of ["punch", "hpunch", "kick", "hkick", "special", "ultraKey", "fatalKey", "taunt", "assist", "dash"]) {
+      for (const id of ["punch", "hpunch", "kick", "hkick", "special", "powerKey", "superKey", "ultraKey", "fatalKey", "taunt", "assist", "dash"]) {
         if (touch.tapped.has(id)) s[id] = true;
       }
     }
@@ -5056,12 +5061,15 @@
       // En fase "¡ACABA CON ÉL!": detectar Humillación o Remate Brutal
       if (game.phase === "finish" && game.finish && game.finish.w === this) {
         const finTarget = opp || game.finish.l;
-        const downDown = this.hasMotion(["D", "D"], game.time, 0.8) || this.ctl.down;
-        if (finTarget && (this.ctl.fatalKey || jp("KeyP") || jp("KeyM") || (downDown && (this.ctl.hpunch || this.ctl.hkick)))) {
+        // Más permisivo: antes un golpe fuerte sin el ↓↓ exacto mataba al rival sin remate.
+        // Ahora cualquier golpe FUERTE (V/B · Y/B del mando), C, P, M o H hace la NIMBUSALITY,
+        // y cualquier golpe débil (F/G · X/A) o R/Espacio hace la HUMILLACIÓN, con o sin ↓↓.
+        const soloFinishKeys = game.mode !== 1 && !this.cpu && (jp("KeyP") || jp("KeyM"));
+        if (finTarget && (this.ctl.fatalKey || this.ctl.ultraKey || soloFinishKeys || this.ctl.hpunch || this.ctl.hkick)) {
           startHumil(this, finTarget, "fatal");
           return;
         }
-        if (finTarget && (this.ctl.special || (downDown && (this.ctl.kick || this.ctl.punch)))) {
+        if (finTarget && (this.ctl.special || this.ctl.superKey || this.ctl.kick || this.ctl.punch)) {
           startHumil(this, finTarget, "humil");
           return;
         }
@@ -5705,6 +5713,7 @@
         // Cancelación en cadena (Chain Combo estilo KOF / ConchetuFight)
         if (this.chainOK) {
           if (this.ctl.ultraKey && this.power >= COST_ULTRA && opp) return this.startUltra(opp);
+          if (this.ctl.superKey && this.power >= COST_SUPER && opp) return this.startSpecial(opp, false);
           if (this.ctl.powerKey && this.power >= COST_SPECIAL) return this.shootProjectile();
           if (this.ctl.special) {
             const holdingBack = this.facing > 0 ? this.ctl.left : this.ctl.right;
@@ -5738,13 +5747,19 @@
         if (this.shootProjectile()) return;
       }
 
+      // Botón directo de Súper (Tecla L — cuesta estrictamente 2 barras, nunca quema 3 en Ultra)
+      if (this.ctl.superKey) {
+        if (opp && this.startSpecial(opp, false)) return;
+        else if (!opp && this.power < COST_SUPER) this.notifyNoMeter(2);
+      }
+
       // Botón directo de Ultra (M / H / 6 — cuesta estrictamente 3 barras)
       if (this.ctl.ultraKey) {
         if (opp && this.startUltra(opp)) return;
         else if (!opp && this.power < COST_ULTRA) this.notifyNoMeter(3);
       }
 
-      // Botón unificado de Poderes (R / L / Espacio / RT): escala según barras (1B Especial, 2B Súper, 3B Ultra)
+      // Botón unificado de Poderes (R / Espacio / RT): escala según barras (1B Especial, 2B Súper, 3B Ultra; ←+R/RT fuerza Súper)
       if (this.ctl.special) {
         const holdingBack = this.facing > 0 ? this.ctl.left : this.ctl.right;
         if (this.power >= COST_ULTRA && !holdingBack && opp) {
@@ -5760,16 +5775,16 @@
         }
       }
 
-      // Comandos direccionales (↓↘→ + Puño = Especial 1B; ↓↙← + Patada = Dash Especial; →↓↘ + Puño = Gancho)
+      // Comandos direccionales (→↓↘ + Puño = Gancho primero para no chocar con ↓↘→; ↓↘→ + Puño = Especial 1B; ↓↙← + Patada = Dash)
+      if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["F", "D", "DF"], game.time)) {
+        this.startMove("uppercut");
+        return;
+      }
       if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["D", "DF", "F"], game.time)) {
         if (this.power >= COST_SPECIAL && this.shootProjectile()) return;
       }
       if ((this.ctl.kick || this.ctl.hkick) && !this.airborne && this.hasMotion(["D", "DB", "B"], game.time)) {
         this.startDashSpecial(opp);
-        return;
-      }
-      if ((this.ctl.punch || this.ctl.hpunch) && this.hasMotion(["F", "D", "DF"], game.time)) {
-        this.startMove("uppercut");
         return;
       }
 
@@ -5936,7 +5951,18 @@
       }
       ctx.drawImage(spr, -dw / 2, -dh, dw, dh);
       // Traje caricaturesco traslúcido de preservativo cuando Rodrigo Paranoia está en Modo ConDon
-      if (useCondon) {
+      const condomPng = useCondon ? fichaPng("paranoia-condom-shield") : null;
+      if (condomPng) {
+        // Traje de látex 16-bit (PNG) estirado sobre el luchador, translúcido
+        const sw = Math.max(96, dw * 0.86);
+        const prevA = ctx.globalAlpha;
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.globalAlpha = prevA * 0.55;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(condomPng, -sw / 2, -dh * 1.12, sw, dh * 1.12 + 8);
+        ctx.imageSmoothingEnabled = prevSmooth;
+        ctx.globalAlpha = prevA;
+      } else if (useCondon) {
         const sw = Math.max(88, dw * 0.78);
         const topY = -dh * 1.05;
         const botY = -10;
@@ -6192,7 +6218,7 @@
       } else if (p.type === "morro") {
         // Morro de Arica miniatura (Paputo: ¡TOMA, DESDE ARICA!)
         if (isDrawable(IMG["paputo-morro"])) {
-          ctx.drawImage(IMG["paputo-morro"], -36, -32, 72, 64);
+          drawPxSprite(IMG["paputo-morro"], 0, 0, 2);
         } else {
           ctx.fillStyle = "#a16207";
           ctx.strokeStyle = "#14101f";
@@ -7934,6 +7960,11 @@
     );
   }
 
+  // PNG 16-bit opcional de la Ficha (null si no cargó: se usa el pixel-art procedural)
+  function fichaPng(key) {
+    return isDrawable(IMG[key]) ? IMG[key] : null;
+  }
+
   // Dibuja un sprite pixel-art rotado alrededor de su centro
   function drawPxRot(im, x, y, sc, rot, flip = false) {
     if (!isDrawable(im)) return;
@@ -7961,23 +7992,51 @@
         if (isDrawable(im)) drawPxRot(im, ox, oy, 3.2 * ms, fc * Math.sin(tt * 8) * 0.12, fc < 0);
         else drawPxRot(pxBolt(), ox, oy, 4 * ms, 0, fc < 0);
       } else if (d.kind === "hug") {
+        const heart = fichaPng("ignacioflores-hug");
         for (let i = 0; i < 4; i++) {
           const a = tt * 4 + i * 1.6;
-          drawPxSprite(pxHeart(), bx + fc * 40 * ms + Math.cos(a) * 70 * ms, by - (180 + Math.sin(a * 1.3) * 60 + i * 12) * ms, 4 * ms);
+          drawPxSprite(heart || pxHeart(), bx + fc * 40 * ms + Math.cos(a) * 70 * ms, by - (180 + Math.sin(a * 1.3) * 60 + i * 12) * ms, (heart ? 1 : 4) * ms);
         }
       } else if (d.kind === "stonks") {
-        drawPxSprite(pxStonks(), bx - fc * 40 * ms, by - (120 + p * 70) * ms, 4 * ms, fc < 0);
+        const stonks = fichaPng("rodri-stonks");
+        drawPxSprite(stonks || pxStonks(), bx - fc * 40 * ms, by - (120 + p * 70) * ms, (stonks ? 2 : 4) * ms, fc < 0);
       } else if (d.kind === "scooter") {
-        drawPxSprite(pxScooter(), bx + fc * 10 * ms, by + 4, 4 * ms, fc < 0, "bottom");
+        const scooter = fichaPng("inker69-scooter");
+        drawPxSprite(scooter || pxScooter(), bx + fc * 10 * ms, by + 4, (scooter ? 2 : 4) * ms, fc < 0, "bottom");
       } else if (d.kind === "solarkick") {
+        const flare = fichaPng("benja-solarkick");
+        if (flare) drawPxRot(flare, bx + fc * 105 * ms, by - 115 * ms, 2 * ms, tt * 5 * fc, fc < 0);
         for (let i = 0; i < 3; i++) {
           drawPxRot(pxBolt(), bx + fc * (90 + i * 30) * ms, by - (120 + ((i * 37 + Math.floor(tt * 20) * 13) % 60)) * ms, 3 * ms, fc * (i - 1) * 0.4, fc < 0);
         }
       } else if (d.kind === "perreo" || d.kind === "dance") {
+        // Perreo: parlante reggaetonero detrás; Baila: bola disco colgando sobre Simone
+        const prop = fichaPng(d.kind === "perreo" ? "nekevera-perreo" : "simone-dance");
+        if (prop && d.kind === "perreo") {
+          const pump = Math.floor(tt * 12) % 2;
+          drawPxSprite(prop, bx - fc * 95 * ms, by + 4 - pump * 4 * ms, 2 * ms, fc < 0, "bottom");
+        } else if (prop) {
+          drawPxRot(prop, bx, by - (365 + Math.sin(tt * 6) * 8) * ms, 2 * ms, Math.sin(tt * 5) * 0.12);
+        }
         const cols = ["#3ff0ff", "#ffd23b", "#ff4e88"];
         for (let i = 0; i < 3; i++) {
           drawPxSprite(pxNote(cols[i]), bx + (i - 1) * 70 * ms, by - (300 + Math.sin(tt * 9 + i * 2) * 22) * ms, 3 * ms);
         }
+      } else if (d.kind === "bikedrift") {
+        // LuisLuis: Derrape en bicicleta Gravel #49 con llamas
+        const bk = isDrawable(IMG["bike-49-flame"]) ? IMG["bike-49-flame"] : IMG["bike-49"];
+        if (isDrawable(bk)) {
+          ctx.save();
+          ctx.translate(bx + fc * 18 * ms, by - 82 * ms);
+          ctx.scale(fc * ms, ms);
+          ctx.rotate(-0.18 + Math.sin(tt * 24) * 0.05);
+          ctx.drawImage(bk, -125, -88, 250, 176);
+          ctx.restore();
+        }
+      } else if (d.kind === "piscola") {
+        // Paputo: Papito tómese una piscola (botella/vaso embistiendo)
+        const pIm = fichaPng("javi-piscola") || pxGlass();
+        drawPxRot(pIm, bx + fc * 92 * ms, by - 165 * ms, (fichaPng("javi-piscola") ? 2 : 5) * ms, fc * (0.5 + Math.sin(tt * 22) * 0.35), fc < 0);
       }
       return;
     }
@@ -7989,7 +8048,8 @@
         const snap = Math.sin(st * 34) * 0.22;
         if (isDrawable(im)) drawPxRot(im, bx + fc * 105 * ms, by - 250 * ms, 2 * ms, fc * (snap - 0.15), fc < 0);
       } else if (s.kind === "cumbia") {
-        drawPxRot(pxMic(), bx + fc * 62 * ms, by - 200 * ms, 3 * ms, fc * 0.5);
+        const mic = fichaPng("nekevera-mic");
+        drawPxRot(mic || pxMic(), bx + fc * 62 * ms, by - 200 * ms, (mic ? 2 : 3) * ms, fc * 0.5);
         ctx.save();
         ctx.lineWidth = 6 * ms;
         const cols = ["#3ff0ff", "#ffd23b", "#ff4e88"];
@@ -8005,9 +8065,75 @@
         drawPxSprite(pxNote(cols[Math.floor(st * 6) % 3]), bx + fc * (150 + st * 120) * ms, by - (240 + Math.sin(st * 12) * 20) * ms, 3 * ms);
       } else if (s.kind === "ring") {
         const ry = by - (200 + Math.sin(st * 10) * 10) * ms;
-        drawPxSprite(pxRing(), bx + fc * 120 * ms, ry, 4 * ms);
+        const ring = fichaPng("paputo-ring");
+        drawPxSprite(ring || pxRing(), bx + fc * 120 * ms, ry, (ring ? 2 : 4) * ms);
         if (Math.floor(st * 12) % 2 === 0) drawPxSprite(pxMap("spark4", [".w.", "www", ".w."], { w: "#ffffff" }, null), bx + fc * 104 * ms, ry - 44 * ms, 4 * ms);
+      } else if (s.kind === "brush") {
+        // Inker.69: Su brochazo (trazos caligráficos de tinta negra y cian + lápiz gigante)
+        ctx.save();
+        const sw = Math.sin(st * 22);
+        ctx.translate(bx + fc * 95 * ms, by - 175 * ms);
+        ctx.scale(fc * ms, ms);
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 22;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, 0, 118, -1.2 + sw * 0.3, 1.1 + sw * 0.3);
+        ctx.stroke();
+        ctx.strokeStyle = "#3ff0ff";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 126, -1.1 + sw * 0.3, 1.0 + sw * 0.3);
+        ctx.stroke();
+        // Lápiz stylus gigante
+        ctx.rotate(sw * 0.9 - 0.3);
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 3;
+        ctx.fillRect(-10, -90, 20, 110);
+        ctx.strokeRect(-10, -90, 20, 110);
+        ctx.fillStyle = "#3ff0ff";
+        ctx.fillRect(-10, -68, 20, 12);
+        ctx.fillStyle = "#111827";
+        ctx.beginPath();
+        ctx.moveTo(-10, -90);
+        ctx.lineTo(0, -122);
+        ctx.lineTo(10, -90);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (s.kind === "baguette") {
+        // Simone: Pan francés (ráfaga de baguettes doradas cruzando)
+        for (let i = 0; i < 3; i++) {
+          const ang = fc * (Math.sin(st * 24 + i * 2.1) * 0.95 - 0.25);
+          ctx.save();
+          ctx.translate(bx + fc * (88 + i * 24) * ms, by - (140 + i * 38) * ms);
+          ctx.rotate(ang);
+          ctx.scale(ms, ms);
+          ctx.fillStyle = "#d9842b";
+          ctx.strokeStyle = "#14101f";
+          ctx.lineWidth = 4;
+          rrect(-52, -13, 104, 26, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = "#fff1c2";
+          ctx.lineWidth = 3;
+          for (const gx of [-28, -6, 16]) {
+            ctx.beginPath();
+            ctx.moveTo(gx, -8);
+            ctx.lineTo(gx + 10, 8);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
+      return;
+    }
+    // Benja: Clavada sangrienta (balón en llamas sobre la cabeza durante la carrera y el salto al aro)
+    if (f.state === "ultra" && f.def?.key === "benja" && f.ultra && f.ultra.rimX !== undefined && (f.ultra.phase === "court" || f.ultra.phase === "jump")) {
+      const ball = fichaPng("benja-dunk");
+      if (ball) drawPxRot(ball, bx + fc * 30 * ms, by - 330 * ms, 2 * ms, Math.sin(tt * 10) * 0.15, fc < 0);
       return;
     }
     if (f.state === "ultra" && f.ultra && f.ultra.kind) {
@@ -8033,11 +8159,13 @@
         }
       } else if (u.kind === "inkfist" && u.phase !== "dash") {
         const pump = Math.abs(Math.sin(ut * 11));
-        drawPxSprite(pxInkFist(), bx + fc * (110 + pump * 60) * ms, by - 190 * ms, 5 * ms, fc < 0);
+        const fist = fichaPng("inker69-inkfist");
+        drawPxSprite(fist || pxInkFist(), bx + fc * (110 + pump * 60) * ms, by - 190 * ms, (fist ? 2 : 5) * ms, fc < 0);
       } else if (u.kind === "everton") {
         const ex = bx - fc * 40 * ms;
         const ey = by - 380 * ms;
-        drawPxSprite(pxEverton(), ex, ey + Math.sin(ut * 4) * 6, 4 * ms);
+        const crest = fichaPng("simone-everton");
+        drawPxSprite(crest || pxEverton(), ex, ey + Math.sin(ut * 4) * 6, (crest ? 2 : 4) * ms);
         if (u.phase !== "dash") {
           ctx.save();
           for (let i = 0; i < 2; i++) {
@@ -8057,7 +8185,81 @@
         }
       } else if (u.kind === "boomerang") {
         const im = isDrawable(IMG["luisluis-seat"]) ? IMG["luisluis-seat"] : pxSeat();
-        drawPxRot(im, bx + fc * (60 + Math.abs(Math.sin(ut * 2.6)) * 300) * ms, by - (210 + Math.sin(ut * 5.2) * 40) * ms, (isDrawable(IMG["luisluis-seat"]) ? 1 : 4) * ms, ut * 16);
+        drawPxRot(im, bx + fc * (60 + Math.abs(Math.sin(ut * 2.6)) * 300) * ms, by - (210 + Math.sin(ut * 5.2) * 40) * ms, (isDrawable(IMG["luisluis-seat"]) ? 2 : 4) * ms, ut * 16);
+      } else if (u.kind === "briefcase" && u.phase !== "dash") {
+        // Rodri: Maletín de dinero explotando en billetes durante el combo
+        ctx.save();
+        const sw = Math.sin(ut * 22);
+        ctx.translate(bx + fc * (105 + Math.abs(sw) * 30) * ms, by - (185 + sw * 28) * ms);
+        ctx.rotate(sw * 0.5);
+        ctx.scale(ms, ms);
+        ctx.fillStyle = "#5c3317";
+        ctx.strokeStyle = "#14101f";
+        ctx.lineWidth = 4;
+        rrect(-42, -30, 84, 60, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffd23b";
+        ctx.fillRect(-14, -40, 28, 12);
+        ctx.strokeRect(-14, -40, 28, 12);
+        ctx.fillRect(-26, -6, 12, 12);
+        ctx.fillRect(14, -6, 12, 12);
+        ctx.restore();
+        for (let i = 0; i < 4; i++) {
+          const a = ut * 8 + i * 1.57;
+          ctx.save();
+          ctx.translate(bx + fc * 115 * ms + Math.cos(a) * 85 * ms, by - 190 * ms + Math.sin(a) * 75 * ms);
+          ctx.rotate(a);
+          ctx.fillStyle = "#48c754";
+          ctx.strokeStyle = "#14101f";
+          ctx.lineWidth = 2;
+          ctx.fillRect(-14, -8, 28, 16);
+          ctx.strokeRect(-14, -8, 28, 16);
+          ctx.restore();
+        }
+      } else if (u.kind === "patagonia") {
+        // Benja: ¡Tormenta patagona! (remolinos de viento austral + chispas + hojas)
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const ry = by - (60 + ((ut * 260 + i * 65) % 240)) * ms;
+          const rw = (95 + Math.sin(ut * 12 + i) * 35) * ms;
+          ctx.strokeStyle = i % 2 ? "#7fe8ff" : "#ffffff";
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 5 * ms;
+          ctx.beginPath();
+          ctx.ellipse(bx + fc * 65 * ms, ry, rw, 16 * ms, 0, 0, Math.PI * 1.45);
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawPxRot(pxBolt(), bx + fc * 125 * ms, by - (150 + Math.sin(ut * 20) * 60) * ms, 3 * ms, ut * 9, fc < 0);
+      } else if (u.kind === "africano" && u.phase !== "dash") {
+        // Paranoia: Hasta el amanecer por mí (rayos dorados de amanecer y destellos)
+        ctx.save();
+        ctx.translate(bx + fc * 70 * ms, by - 190 * ms);
+        for (let i = 0; i < 8; i++) {
+          const a = ut * 5 + (i * Math.PI) / 4;
+          ctx.fillStyle = i % 2 ? "rgba(255, 225, 74, 0.28)" : "rgba(255, 110, 180, 0.25)";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * 230 * ms, Math.sin(a) * 230 * ms);
+          ctx.lineTo(Math.cos(a + 0.18) * 230 * ms, Math.sin(a + 0.18) * 230 * ms);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (u.kind === "carepiter" && u.phase !== "dash") {
+        // Neke Vera: Care piter inverso (efecto TV apagándose sobre el rival)
+        ctx.save();
+        const tx = bx + fc * 125 * ms;
+        const ty = by - 175 * ms;
+        const barH = Math.max(4, (1 - clamp(ut / 1.1, 0, 1)) * 120) * ms;
+        ctx.fillStyle = "rgba(10, 12, 24, 0.55)";
+        ctx.fillRect(tx - 80 * ms, ty - 90 * ms, 160 * ms, 180 * ms);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(tx - 85 * ms, ty - barH / 2, 170 * ms, barH);
+        ctx.fillStyle = "#3ff0ff";
+        ctx.fillRect(tx - 70 * ms, ty - 3 * ms, 140 * ms, 6 * ms);
+        ctx.restore();
       }
     }
   }
@@ -8109,22 +8311,21 @@
       const grow = clamp((t - 0.25) / 0.35, 0, 1);
       ctx.save();
       ctx.globalAlpha = 0.78;
-      if (opt) drawPxSprite(opt, l.x, GROUND + 10, Math.max(0.25, Math.min(1, 300 / Math.max(opt.naturalWidth || opt.width, opt.naturalHeight || opt.height))) * grow, false, "bottom");
+      if (opt) {
+        const ih = opt.naturalHeight || opt.height;
+        drawPxSprite(opt, l.x, GROUND + 10, (ih >= 300 ? 300 / ih : Math.max(1, Math.floor(300 / ih))) * grow, false, "bottom");
+      }
       else drawPxSprite(pxIce(), l.x, GROUND + 8, Math.max(1, Math.round(5 * grow)), false, "bottom");
       ctx.restore();
       if (grow >= 1) pixelText("UC", l.x, GROUND - 170, 44, "#1e3a8a", "center", "#ffffff");
     } else if (fm.kind === "manga" && t > 0.2) {
-      const opt = isDrawable(IMG["inker69-manga"]) ? IMG["inker69-manga"] : null;
-      if (opt && t < 2.6) {
-        const big = Math.max(opt.naturalWidth || opt.width, opt.naturalHeight || opt.height);
-        drawPxSprite(opt, l.x, lerp(-20, GROUND + 10, clamp((t - 0.3) / 1.5, 0, 1)), big > 280 ? 280 / big : Math.max(1, Math.floor(280 / big)), false, "bottom");
-        return;
-      }
-      // Manga gigante: dos páginas que se cierran de golpe sobre el rival
+      // Manga gigante: dos páginas (PNG 16-bit si existe) que se cierran de golpe sobre el rival
+      const opt = fichaPng("inker69-manga");
       const close = clamp((t - 0.3) / 1.5, 0, 1);
-      const pg = pxMangaPage();
-      const pw = (pg.width) * 5;
-      const ph = (pg.height) * 5;
+      const pg = opt || pxMangaPage();
+      const pgs = opt ? Math.max(1, Math.round(210 / (opt.naturalHeight || opt.height))) : 5;
+      const pw = (pg.naturalWidth || pg.width) * pgs;
+      const ph = (pg.naturalHeight || pg.height) * pgs;
       const k = Math.max(0.04, Math.cos(close * close * (Math.PI / 2)));
       const top = GROUND - ph + 10;
       ctx.save();
@@ -8159,7 +8360,7 @@
       const optIm = fm.sprite && isDrawable(IMG[fm.sprite]) ? IMG[fm.sprite] : null;
       if (fm.kind === "closepanes" || fm.kind === "uctartida" || fm.kind === "manga") {
         // Se dibujan en primer plano (sobre los luchadores) en drawHumilFront
-      } else if (optIm && t > 0.2 && t < 2.6) {
+      } else if (optIm && t > 0.2 && t < 2.6 && !["whistle", "boulder", "solar", "wheelie", "monumental"].includes(fm.kind)) {
         const iw = optIm.naturalWidth || optIm.width;
         const ih = optIm.naturalHeight || optIm.height;
         const big = Math.max(iw, ih);
@@ -8170,12 +8371,13 @@
         // Benja: Energía solar (gran sol pixel-art + paneles solares que explotan)
         const sunIn = clamp(t / 0.8, 0, 1);
         drawPxRot(pxSun(), W / 2, lerp(-120, 175, sunIn), 6, t * 0.4);
+        const panel = fichaPng("benja-solarpanel");
         const boom = t >= 1.9;
         for (let i = -2; i <= 2; i++) {
           if (i === 0) continue;
           const px = l.x + i * 120;
           if (!boom) {
-            drawPxSprite(pxSolarPanel(), px, GROUND + 6, 4, i < 0, "bottom");
+            drawPxSprite(panel || pxSolarPanel(), px, GROUND + 6, panel ? 2 : 4, i < 0, "bottom");
             if (Math.floor(t * 14 + i) % 3 === 0) drawPxSprite(pxBolt(), px, GROUND - 120, 3);
           } else if (t < 2.4) {
             ctx.fillStyle = Math.floor(t * 24) % 2 ? "#ffffff" : "#ffe14a";
@@ -8188,7 +8390,8 @@
       } else if (fm.kind === "monumental") {
         // Paputo: El eterno (Estadio Monumental pixel-art de fondo con focos)
         const rise = clamp(t / 0.7, 0, 1);
-        drawPxSprite(pxStadium(), W / 2, lerp(GROUND + 260, GROUND - 120, rise), 5, false, "bottom");
+        const stadium = fichaPng("paputo-monumental");
+        drawPxSprite(stadium || pxStadium(), W / 2, lerp(GROUND + 260, GROUND - 120, rise), stadium ? 4 : 5, false, "bottom");
         if (Math.floor(t * 6) % 2 === 0) {
           ctx.fillStyle = "rgba(255, 240, 160, 0.16)";
           ctx.fillRect(W / 2 - 410, 0, 120, GROUND);
@@ -8200,7 +8403,8 @@
         const dir = l.x >= w.x ? 1 : -1;
         const wx = w.x + dir * 70;
         const wy = GROUND - 240;
-        drawPxSprite(pxWhistle(), wx, wy, 4, dir < 0);
+        const whistle = fichaPng("ignacioflores-whistle");
+        drawPxSprite(whistle || pxWhistle(), wx, wy, whistle ? 2 : 4, dir < 0);
         if (t < 1.9) {
           ctx.save();
           ctx.lineWidth = 6;
@@ -8217,13 +8421,45 @@
         }
       } else if (fm.kind === "boulder") {
         // Rodri: Escalada en búlder (muro con presas de colores que aparece detrás del rival)
-        drawPxSprite(pxBoulderWall(), l.x, lerp(GROUND + 380, GROUND + 6, clamp(t / 0.6, 0, 1)), 4, false, "bottom");
+        const wall = fichaPng("rodri-boulder");
+        drawPxSprite(wall || pxBoulderWall(), l.x, lerp(GROUND + 380, GROUND + 6, clamp(t / 0.6, 0, 1)), wall ? 3 : 4, false, "bottom");
+      } else if (fm.kind === "wheelie" && fichaPng("luisluis-wheelie")) {
+        // Luis Luis: la bici en wheelie cae y aplasta al rival con la rueda trasera
+        const dir = l.x >= w.x ? 1 : -1;
+        const drop = clamp((t - 0.2) / 0.5, 0, 1);
+        const bounce = t < 1.9 ? Math.abs(Math.sin(t * 9)) * 26 : 0;
+        drawPxSprite(fichaPng("luisluis-wheelie"), l.x - dir * 30, lerp(-60, GROUND + 8, drop * drop) - bounce, 2, dir < 0, "bottom");
       } else if (fm.kind === "wheelie" && isDrawable(IMG["bike-49-flame"])) {
         ctx.save();
         ctx.translate(l.x, GROUND - 120);
         ctx.rotate(-0.45);
         ctx.drawImage(IMG["bike-49-flame"], -120, -85, 240, 170);
         ctx.restore();
+      } else if (fm.kind === "jugglekill") {
+        // Simone: Malabar de la muerte (4 clavas en llamas orbitando junto al rival malabareado)
+        for (let i = 0; i < 4; i++) {
+          const a = t * 6.5 + (i * Math.PI) / 2;
+          const cx = l.x + Math.cos(a) * 145;
+          const cy = GROUND - 205 + Math.sin(a * 2) * 75;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(t * 14 + i);
+          ctx.fillStyle = "#ef4135";
+          ctx.strokeStyle = "#14101f";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(0, -10, 11, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ffd23b";
+          ctx.fillRect(-5, 10, 10, 18);
+          ctx.strokeRect(-5, 10, 10, 18);
+          ctx.fillStyle = "#ff6a1a";
+          ctx.beginPath();
+          ctx.arc(0, -34, 9 + Math.sin(t * 25 + i) * 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
       return;
     }
@@ -11480,8 +11716,8 @@
       // Guía inferior rápida de comandos en combate (se oculta si el mando táctil está activo)
       pixelText(
         isSmashMode()
-          ? "[WASD] MOVER · [F/V/G/B] GOLPES · [O] PODER · [Q] DASH · [L/R] SÚPER · [M/H] ULTRA · [E/P] APOYO · [F1] COMANDOS"
-          : "[F/V/G/B] GOLPES · [O] PODER · [Q] DASH · [L/R] SÚPER(1B) · [M/H] ULTRA(2B) · [E/P] APOYO · [C] REMATE · [F1] COMANDOS",
+          ? "[WASD] MOVER · [F/V/G/B] GOLPES · [O] PODER(1B) · [Q] DASH · [L] SÚPER(2B) · [M/H] ULTRA(3B) · [E/P] APOYO · [F1] COMANDOS"
+          : "[F/V/G/B] GOLPES · [O] PODER(1B) · [Q] DASH · [L] SÚPER(2B) · [M/H] ULTRA(3B) · [E/P] APOYO · [C] REMATE · [F1] COMANDOS",
         W / 2,
         H - 14,
         9,
@@ -11493,7 +11729,8 @@
       richText(isSmashMode() ? "¡¡FREE FOR ALL!!" : `RONDA ${game.round}`, W / 2, 175, 64, { color: "#ffd23b" });
     } else if (game.phase === "finish") {
       richText("¡¡ACÁBALO WN!!", W / 2, 160, 56, { color: "#ff2a2a" });
-      glyphText("↓↓ + [RT] HUMILLACIÓN   ·   ↓↓ + [Y] (O TECLA P) ¡HECHO PEBRE!", W / 2, 206, 13, "#ffe14a", "center");
+      glyphText("NIMBUSALITY: TECLA C / V / B  ·  MANDO [Y] / [B]", W / 2, 206, 13, "#ffe14a", "center");
+      glyphText("HUMILLACIÓN: TECLA R / F / G  ·  MANDO [RT] / [X] / [A]", W / 2, 230, 13, "#9fe3ff", "center");
     } else if (game.phase === "ko") {
       richText(isSmashMode() ? "¡¡FIN DEL COMBATE!!" : "¡¡K.O.!!", W / 2, 175, isSmashMode() ? 68 : 86, { color: "#ff2a2a", italic: true });
       if (game.winner) {
@@ -12262,9 +12499,10 @@
     else if (ctl.hpunch) setAct(ctl.down ? "GANCHO (Y / V)" : "GOLPE FUERTE (Y / V)", "#ffd23b");
     else if (ctl.kick) setAct(ctl.down ? "PATADA BAJA (A / G)" : "PATADA (A / G)", "#3bff7a");
     else if (ctl.hkick) setAct(ctl.down ? "BARRIDA (B / B)" : "PATADA FUERTE (B / B)", "#ff4d5e");
-    else if (ctl.powerKey) setAct(`PODER: ${(f?.def?.special?.name || "PODER").toUpperCase()} (O)`, "#3ff0ff");
-    else if (ctl.ultraKey) setAct(`ULTRA: ${(f?.def?.ultraMove?.name || "ULTRA").toUpperCase()} (M / H)`, "#ff66ff");
-    else if (ctl.special) setAct(`SÚPER: ${(f?.def?.superMove?.name || "SÚPER").toUpperCase()} (L / R / RT)`, "#ffd23b");
+    else if (ctl.powerKey) setAct(`PODER (1B): ${(f?.def?.special?.name || "PODER").toUpperCase()} (O)`, "#3ff0ff");
+    else if (ctl.superKey) setAct(`SÚPER (2B): ${(f?.def?.superMove?.name || "SÚPER").toUpperCase()} (L)`, "#ffd23b");
+    else if (ctl.ultraKey) setAct(`ULTRA (3B): ${(f?.def?.ultraMove?.name || "ULTRA").toUpperCase()} (M / H)`, "#ff66ff");
+    else if (ctl.special) setAct(`AUTO PODER: ${(f?.def?.superMove?.name || "SÚPER").toUpperCase()} (R / RT)`, "#ffd23b");
     else if (ctl.assist) setAct(`APOYO: ${(f?.def?.assistPartnerLabel || "ALIADO").toUpperCase()} (E / P / RB)`, "#3ff0ff");
     else if (ctl.taunt) setAct("BURLA +PODER (LB / T)", "#5cf2ff");
     else if (ctl.dash) setAct(`DASH: ${(f?.def?.dashMove?.name || "DASH").toUpperCase()} (Q / LT)`, "#3bff7a");
@@ -12291,14 +12529,19 @@
           x: f.facing > 0 ? RIGHT - 20 : LEFT + 20,
           y: 0,
           hp: 100,
+          facing: -f.facing,
           state: "idle",
           def: CHARS.benja,
-          takeHit() {},
+          setState() {},
+          takeHit() { return true; },
         };
         if (f.power < MAX_POWER) f.power = Math.min(MAX_POWER, f.power + dt * 55);
-        f.update(dt, ctl.assist || ctl.special || ctl.ultraKey || ctl.dash ? dummyOpp : null, ctl);
+        const needOpp = ctl.assist || ctl.special || ctl.superKey || ctl.ultraKey || ctl.dash || f.state === "ultra" || f.state === "super" || f.state === "dashAtk";
+        f.update(dt, needOpp ? dummyOpp : null, ctl);
         updateAssists(dt);
         updateProjectiles(dt, [f]);
+        updatePuxCars(dt, [dummyOpp]);
+        updateCondonRain(dt, [dummyOpp]);
       } finally {
         LEFT = prevLeft;
         RIGHT = prevRight;
@@ -12313,10 +12556,16 @@
       ctx.ellipse(f.x, GROUND + 4, Math.max(22, 46 - f.y * 0.12), 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      drawPuxCars();
       drawAssists();
+      drawPuxUltraWorld([f]);
       f.draw();
+      drawFichaProps(f, 1);
+      drawIgnacioUltraWorld([f]);
       drawProjectiles();
       drawSparks(dt);
+      drawSmokeFog(dt);
+      drawCondonRain();
 
       for (const pt of particles) {
         pt.t += dt;
