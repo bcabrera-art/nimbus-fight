@@ -4537,8 +4537,11 @@
         name: dm.name || "DASH",
         sprite: dm.sprite || null,
         t: 0,
-        dur: dm.kind === "hug" ? 0.56 : 0.48,
+        dur: dm.kind === "hug" ? 0.56 : dm.kind === "tilikum" ? 1.3 : 0.48,
         hitDone: false,
+        grab: null,
+        grabHits: 0,
+        nextGrabHit: 0,
       };
       this.vx = this.facing * ((this.dashSpeed || 740) * 1.12);
       SFX.whooshH();
@@ -5474,12 +5477,50 @@
       if (this.state === "dashAtk" && this.dashAtk) {
         const d = this.dashAtk;
         d.t += dt;
-        this.vx = this.facing * ((this.dashSpeed || 740) * (d.kind === "hug" ? 0.95 : 1.15));
+        this.vx = this.facing * ((this.dashSpeed || 740) * (d.kind === "hug" ? 0.95 : d.kind === "tilikum" ? 0.72 : 1.15));
+        // Modo Tilikum: la orca atrapa al rival y lo arrastra hacia atrás durante toda la embestida
+        if (d.kind === "tilikum") {
+          if (!d.grab && d.t >= 0.06 && d.t <= d.dur - 0.25) {
+            for (const tgt of targets) {
+              const dx = (tgt.x - this.x) * this.facing;
+              if (dx > -40 && dx < 175 && Math.abs(tgt.y - this.y) < 150 && tgt.state !== "ko") {
+                d.grab = tgt;
+                d.hitDone = true;
+                d.nextGrabHit = d.t;
+                popText(tgt.x, GROUND - tgt.y - 300, "¡ARRASTRADO POR TILIKUM! 🐋", { size: 26, color: "#38bdf8", life: 1.0 });
+                shake(0.25, 8);
+                break;
+              }
+            }
+          }
+          const g = d.grab;
+          if (g) {
+            if (g.state === "ko" || g.hp <= 0) {
+              d.grab = null;
+            } else {
+              g.x = this.x + this.facing * 120;
+              g.y = 0;
+              g.vx = this.vx;
+              g.vy = 0;
+              // 6 mordiscos cortos (mantienen al rival aturdido mientras lo arrastra) + golpe final = daño ~9 como antes
+              if (d.t >= d.nextGrabHit && d.grabHits < 6) {
+                d.grabHits++;
+                d.nextGrabHit = d.t + 0.2;
+                g.takeHit(1.2, this, 20, { big: d.grabHits % 3 === 0 });
+              }
+              if (Math.random() < 0.6) burst(g.x, GROUND - 20, 3, ["#38bdf8", "#ffffff", "#bae6fd"], { vx: [-180, 180], vy: [-260, -60], size: [6, 12], life: 0.4 });
+              if (d.t >= d.dur - 0.06) {
+                g.takeHit(3, this, 440, { big: true, launch: 560 });
+                d.grab = null;
+              }
+            }
+          }
+        }
         if (Math.random() < 0.45) {
           const pCols = d.kind === "stonks" ? ["#22c55e", "#ffd23b"] : d.kind === "solarkick" ? ["#ffe14a", "#ff9a1f"] : d.kind === "tilikum" ? ["#38bdf8", "#ffffff"] : [this.def.sc2 || "#ffd23b", "#ffffff"];
           burst(this.x - this.facing * 35, GROUND - this.y - 95, 2, pCols, { vx: [-140, 140], vy: [-140, 20], size: [6, 12], life: 0.35 });
         }
-        if (!d.hitDone && d.t >= 0.06 && d.t <= d.dur - 0.08) {
+        if (d.kind !== "tilikum" && !d.hitDone && d.t >= 0.06 && d.t <= d.dur - 0.08) {
           for (const tgt of targets) {
             const dx = (tgt.x - this.x) * this.facing;
             if (dx > -40 && dx < 165 && Math.abs(tgt.y - this.y) < 150) {
@@ -7913,10 +7954,11 @@
       const d = f.dashAtk;
       const p = clamp(d.t / (d.dur || 0.5), 0, 1);
       if (d.kind === "tilikum") {
-        const ox = bx + fc * (30 + p * 80) * ms;
-        const oy = by - (70 + Math.sin(p * Math.PI) * 110) * ms;
+        // Orca grande que nada junto a Yoyi y muerde/arrastra al rival
+        const ox = bx + fc * (95 + Math.sin(p * Math.PI) * 25) * ms;
+        const oy = by - (95 + Math.sin(tt * 10) * 14) * ms;
         const im = IMG["paranoia-tilikum"];
-        if (isDrawable(im)) drawPxRot(im, ox, oy, 2 * ms, fc * (-0.3 + p * 0.55), fc < 0);
+        if (isDrawable(im)) drawPxRot(im, ox, oy, 3.2 * ms, fc * Math.sin(tt * 8) * 0.12, fc < 0);
         else drawPxRot(pxBolt(), ox, oy, 4 * ms, 0, fc < 0);
       } else if (d.kind === "hug") {
         for (let i = 0; i < 4; i++) {
