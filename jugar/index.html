@@ -744,8 +744,8 @@
           onAction();
         }
 
-        // ?nointro=1 para saltar la intro (pruebas)
-        if (params.has("nointro")) {
+        // ?nointro=1 o ?room=XXXX para saltar la intro e ir directo al juego/lobby
+        if (params.has("nointro") || params.has("room")) {
           finish();
           return;
         }
@@ -775,7 +775,260 @@
         setTimeout(finish, 40000);
       })();
     </script>
+    <style>
+      #onlineLobbyOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        pointer-events: auto;
+      }
+      #onlineLobbyOverlay[hidden] {
+        display: none !important;
+      }
+      .ol-card {
+        width: min(560px, 94vw);
+        background: linear-gradient(180deg, rgba(22, 16, 48, 0.97) 0%, rgba(12, 9, 28, 0.98) 100%);
+        border: 4px solid #3bff7a;
+        box-shadow: 0 0 0 4px #120c24, 0 18px 60px rgba(0, 0, 0, 0.8);
+        padding: 22px 20px 18px;
+        color: #ffffff;
+        text-align: center;
+        font-family: "Press Start 2P", monospace;
+      }
+      .ol-title {
+        margin: 0 0 8px;
+        font-size: clamp(14px, 3vw, 20px);
+        color: #ffd23b;
+        text-shadow: 3px 3px 0 #140c28;
+      }
+      .ol-sub {
+        margin: 0 0 18px;
+        font-size: 9px;
+        line-height: 1.6;
+        color: #9fe3ff;
+      }
+      .ol-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      @media (max-width: 560px) {
+        .ol-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .ol-box {
+        background: rgba(255, 255, 255, 0.04);
+        border: 2px solid #3a2d66;
+        padding: 14px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .ol-box h3 {
+        margin: 0;
+        font-size: 10px;
+        color: #59ff9a;
+      }
+      .ol-btn {
+        appearance: none;
+        border: 3px solid #120c24;
+        box-shadow: 3px 3px 0 #120c24;
+        padding: 11px 10px;
+        font-family: "Press Start 2P", monospace;
+        font-size: 10px;
+        cursor: pointer;
+        background: #ffd23b;
+        color: #120c24;
+        transition: transform 0.08s ease;
+      }
+      .ol-btn:hover {
+        transform: translate(-1px, -1px);
+      }
+      .ol-btn:active {
+        transform: translate(1px, 1px);
+      }
+      .ol-btn.green {
+        background: #3bff7a;
+      }
+      .ol-btn.cyan {
+        background: #3ff0ff;
+      }
+      .ol-btn.red {
+        background: #e8384f;
+        color: #ffffff;
+      }
+      .ol-input {
+        width: 100%;
+        padding: 10px 8px;
+        background: #0c0716;
+        border: 2px solid #3ff0ff;
+        color: #ffe14a;
+        font-family: "Press Start 2P", monospace;
+        font-size: 14px;
+        text-align: center;
+        text-transform: uppercase;
+        letter-spacing: 3px;
+        outline: none;
+      }
+      .ol-code-panel {
+        background: rgba(59, 255, 122, 0.09);
+        border: 2px dashed #3bff7a;
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      .ol-code-panel[hidden] {
+        display: none;
+      }
+      .ol-code-big {
+        font-size: 26px;
+        letter-spacing: 6px;
+        color: #ffd23b;
+        margin: 6px 0 10px;
+      }
+      .ol-status {
+        min-height: 22px;
+        font-size: 9px;
+        line-height: 1.6;
+        color: #59ff9a;
+        margin-bottom: 12px;
+      }
+      .ol-status.is-err {
+        color: #ff5b6e;
+      }
+      .ol-footer {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+      }
+    </style>
+    <div id="onlineLobbyOverlay" hidden aria-label="Lobby Multijugador Online">
+      <div class="ol-card">
+        <h2 class="ol-title">🌐 VERSUS ONLINE (1v1 P2P)</h2>
+        <p class="ol-sub">CREA UNA SALA PRIVADA Y MANDA EL CÓDIGO O LINK A TU RIVAL.<br />FUNCIONA EN PC, CELULAR Y GAMEPAD (60 FPS LOCKSTEP).</p>
+
+        <div id="olCodePanel" class="ol-code-panel" hidden>
+          <div style="font-size: 9px; color: #9fe3ff">CÓDIGO DE TU SALA</div>
+          <div id="olCodeDisplay" class="ol-code-big">----</div>
+          <button type="button" id="olBtnCopy" class="ol-btn cyan" style="width: 100%">📋 COPIAR LINK DE INVITACIÓN</button>
+        </div>
+
+        <div class="ol-grid">
+          <div class="ol-box">
+            <h3>SOY HOST (P1)</h3>
+            <button type="button" id="olBtnCreate" class="ol-btn green">⚡ CREAR SALA</button>
+          </div>
+          <div class="ol-box">
+            <h3>TENGO CÓDIGO (P2)</h3>
+            <input id="olCodeInput" class="ol-input" type="text" maxlength="8" placeholder="EJ: K7M9" autocomplete="off" spellcheck="false" />
+            <button type="button" id="olBtnJoin" class="ol-btn">🎮 UNIRSE</button>
+          </div>
+        </div>
+
+        <div id="olStatus" class="ol-status"></div>
+
+        <div class="ol-footer">
+          <button type="button" id="olBtnBack" class="ol-btn red">◀ VOLVER AL MENÚ</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="netcode.js?v=online-v1"></script>
+    <script>
+      (function () {
+        var overlay = document.getElementById("onlineLobbyOverlay");
+        var codePanel = document.getElementById("olCodePanel");
+        var codeDisplay = document.getElementById("olCodeDisplay");
+        var codeInput = document.getElementById("olCodeInput");
+        var statusEl = document.getElementById("olStatus");
+        var btnCreate = document.getElementById("olBtnCreate");
+        var btnJoin = document.getElementById("olBtnJoin");
+        var btnCopy = document.getElementById("olBtnCopy");
+        var btnBack = document.getElementById("olBtnBack");
+        var copyResetTimer = null;
+
+        function renderNetUI() {
+          var net = window.NIMBUS_NET;
+          var g = window.NIMBUS && window.NIMBUS.game;
+          if (!net) return;
+          var showCode = net.role === "host" && (net.status === "creating" || net.status === "waiting") && net.roomCode;
+          codePanel.hidden = !showCode;
+          if (showCode) codeDisplay.textContent = net.roomCode;
+
+          var err = net.errorText || (g && g.onlineNotice) || "";
+          if (err) {
+            statusEl.textContent = "⚠ " + err;
+            statusEl.className = "ol-status is-err";
+          } else if (net.statusText) {
+            statusEl.textContent = net.statusText;
+            statusEl.className = "ol-status";
+          } else {
+            statusEl.textContent = "ELIGE CREAR SALA O INGRESA EL CÓDIGO DE TU RIVAL";
+            statusEl.className = "ol-status";
+          }
+        }
+
+        window.NIMBUS_SYNC_ONLINE_UI = function (sceneName) {
+          var active = sceneName === "onlineLobby";
+          overlay.hidden = !active;
+          if (active) renderNetUI();
+        };
+
+        if (window.NIMBUS_NET) {
+          window.NIMBUS_NET.onStateChange(renderNetUI);
+        }
+
+        btnCreate.addEventListener("click", function () {
+          if (window.NIMBUS && window.NIMBUS.game) window.NIMBUS.game.onlineNotice = "";
+          if (window.NIMBUS_NET) window.NIMBUS_NET.createRoom();
+        });
+
+        function doJoin() {
+          if (window.NIMBUS && window.NIMBUS.game) window.NIMBUS.game.onlineNotice = "";
+          if (window.NIMBUS_NET) window.NIMBUS_NET.joinRoom(codeInput.value);
+        }
+        btnJoin.addEventListener("click", doJoin);
+        codeInput.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            doJoin();
+          }
+        });
+
+        btnCopy.addEventListener("click", function () {
+          if (!window.NIMBUS_NET) return;
+          var url = window.NIMBUS_NET.getInviteUrl();
+          if (!url) return;
+          var done = function () {
+            btnCopy.textContent = "✅ ¡LINK COPIADO!";
+            clearTimeout(copyResetTimer);
+            copyResetTimer = setTimeout(function () {
+              btnCopy.textContent = "📋 COPIAR LINK DE INVITACIÓN";
+            }, 2200);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done).catch(function () {
+              window.prompt("Copia este link para tu rival:", url);
+            });
+          } else {
+            window.prompt("Copia este link para tu rival:", url);
+          }
+        });
+
+        btnBack.addEventListener("click", function () {
+          if (window.NIMBUS_NET) window.NIMBUS_NET.disconnect(false);
+          if (window.NIMBUS && window.NIMBUS.setScene) window.NIMBUS.setScene("menu");
+        });
+      })();
+    </script>
     <script src="../js/characters.js"></script>
-    <script src="game.js?v=16bit-v6-el2"></script>
+    <script src="game.js?v=16bit-v6-el2-online1"></script>
   </body>
 </html>

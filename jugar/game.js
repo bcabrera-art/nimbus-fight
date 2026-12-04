@@ -150,6 +150,8 @@
   const pressed = new Set();
   const justPressed = {};
   window.addEventListener("keydown", (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "enter", "tab"].includes(k)) e.preventDefault();
     if (!keys.has(k)) {
@@ -160,7 +162,11 @@
     keys.add(k);
     unlockAudio();
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener("keyup", (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    keys.delete(e.key.toLowerCase());
+  });
   window.addEventListener("blur", () => {
     keys.clear();
     resetTouchInputs();
@@ -4007,21 +4013,14 @@
   let assists = [];
   let hitStop = 0;
   let slowmo = 1;
-  let slowmoTimer = null;
+  let slowmoT = 0;
   let flash = 0;
   let shakeT = 0;
   let shakeAmp = 0;
 
   function setSlowmo(val, ms = 0) {
-    clearTimeout(slowmoTimer);
-    slowmoTimer = null;
     slowmo = Number.isFinite(val) ? val : 1;
-    if (ms > 0) {
-      slowmoTimer = setTimeout(() => {
-        slowmo = 1;
-        slowmoTimer = null;
-      }, ms);
-    }
+    slowmoT = ms > 0 ? ms / 1000 : 0;
   }
 
   const SMASH_SCREEN_GROUND = 545;
@@ -4297,7 +4296,13 @@
   ];
   const SMASH_COLORS = ["#ff3b4e", "#3ff0ff", "#ffd23b", "#7dff4d"];
   const SMASH_TAGS = ["1P", "CPU2", "CPU3", "CPU4"];
+  const NET = window.NIMBUS_NET || null;
+  const FIXED_DT = 1 / 60;
   const isSmashMode = () => game.mode === 6;
+  const isOnlineMode = () => game.mode === 7 && !!NET;
+  function simRand(a, b) {
+    return isOnlineMode() ? NET.simRand(a, b) : rand(a, b);
+  }
 
   function hasSmashFloor(x, y) {
     if (Math.abs(y) < 3) return x >= SMASH_STAGE_L && x <= SMASH_STAGE_R;
@@ -4630,15 +4635,15 @@
         for (let i = 0; i < 28; i++) {
           game.condonDrops.push({
             kind: i % 2 === 0 ? "condom" : "sperm",
-            x: rand(24, W - 24),
-            y: rand(-H * 0.85, H * 0.65),
-            vx: rand(-42, 42),
-            vy: rand(195, 345),
-            rot: rand(-0.6, 0.6),
-            vrot: rand(-2.4, 2.4),
-            phase: rand(0, Math.PI * 2),
-            s: rand(26, 40),
-            col: pick(cols),
+            x: simRand(24, W - 24),
+            y: simRand(-H * 0.85, H * 0.65),
+            vx: simRand(-42, 42),
+            vy: simRand(195, 345),
+            rot: simRand(-0.6, 0.6),
+            vrot: simRand(-2.4, 2.4),
+            phase: simRand(0, Math.PI * 2),
+            s: simRand(26, 40),
+            col: cols[i % cols.length],
           });
         }
         this.setState("idle");
@@ -6841,7 +6846,7 @@
     if (game.bossHazardCd <= 0) {
       game.bossHazardCd = 4.4;
       const target = fighters.find((f) => !f.cpu) || fighters[0];
-      const sx = target ? clamp(target.x + rand(-70, 70), LEFT + 60, RIGHT - 60) : rand(260, W - 260);
+      const sx = target ? clamp(target.x + simRand(-70, 70), LEFT + 60, RIGHT - 60) : simRand(260, W - 260);
       game.bossStrikes.push({ x: sx, t: 0, warn: 1.05, hit: false });
       popText(sx, GROUND - 380, "⚡ ¡RAYO CRÍTICO!", { size: 28, color: "#ff4e3b", life: 0.9 });
     }
@@ -7344,15 +7349,15 @@
       while (game.condonDrops.length < 46) {
         game.condonDrops.push({
           kind: game.condonDrops.length % 2 === 0 ? "condom" : "sperm",
-          x: rand(24, W - 24),
-          y: rand(-140, -15),
-          vx: rand(-42, 42),
-          vy: rand(195, 355),
-          rot: rand(-0.6, 0.6),
-          vrot: rand(-2.4, 2.4),
-          phase: rand(0, Math.PI * 2),
-          s: rand(26, 40),
-          col: pick(cols),
+          x: simRand(24, W - 24),
+          y: simRand(-140, -15),
+          vx: simRand(-42, 42),
+          vy: simRand(195, 355),
+          rot: simRand(-0.6, 0.6),
+          vrot: simRand(-2.4, 2.4),
+          phase: simRand(0, Math.PI * 2),
+          s: simRand(26, 40),
+          col: cols[game.condonDrops.length % cols.length],
         });
       }
       if (game.condonDrops.length > 65) game.condonDrops.splice(0, game.condonDrops.length - 65);
@@ -7388,8 +7393,8 @@
       d.y += d.vy * dt;
       d.rot += d.vrot * dt;
       if (active && d.y > H + 55) {
-        d.y = rand(-110, -20);
-        d.x = rand(24, W - 24);
+        d.y = simRand(-110, -20);
+        d.x = simRand(24, W - 24);
       }
     }
     if (!active) {
@@ -9434,10 +9439,12 @@
     2: "VERSUS CPU",
     5: "ENTRENAMIENTO",
     6: "FREE FOR ALL (SMASH)",
+    7: "VERSUS ONLINE (1v1)",
   };
   const MENU_ITEMS = [
     { label: "HISTORIA ARCADE", mode: 0 },
     { label: "VERSUS 2 JUGADORES", mode: 1 },
+    { label: "🌐 VERSUS ONLINE (1v1)", mode: 7, online: true },
     { label: "VERSUS CPU", mode: 2 },
     { label: "ENTRENAMIENTO", mode: 5 },
     { label: "FREE FOR ALL (SMASH)", mode: 6 },
@@ -9551,7 +9558,12 @@
       shakeT = 0;
       shakeAmp = 0;
       game.paused = false;
+      if (NET && NET.status !== "idle") NET.disconnect(false);
       if (s === "menu" && (prev === "fight" || prev === "result")) clearSpeech();
+    }
+    if (s === "onlineLobby") {
+      game.mode = 7;
+      game.paused = false;
     }
     if (prev === "credits" && s !== "credits") {
       stopCreditsAudio();
@@ -9570,11 +9582,16 @@
     }
     if (s === "result") {
       game.renewChoice = 0;
+      game.onlineRematchLocal = false;
+      game.onlineRematchRemote = false;
     }
     if (s === "title") {
       startMusic("title");
-    } else if (s === "menu" || s === "select" || s === "stage" || s === "ladder" || s === "controls" || s === "pad" || s === "secrets") {
+    } else if (s === "menu" || s === "onlineLobby" || s === "select" || s === "stage" || s === "ladder" || s === "controls" || s === "pad" || s === "secrets") {
       startMusic("menu");
+    }
+    if (typeof window.NIMBUS_SYNC_ONLINE_UI === "function") {
+      window.NIMBUS_SYNC_ONLINE_UI(s);
     }
   }
 
@@ -9612,7 +9629,7 @@
       game.p2 = game.fighters[1];
     } else {
       game.p1 = new Fighter(def1, 0, false);
-      game.p2 = new Fighter(def2, 1, game.mode !== 1);
+      game.p2 = new Fighter(def2, 1, game.mode !== 1 && game.mode !== 7);
       game.p1.skin = game.skinP1;
       game.p2.skin = game.skinP2;
       game.p1.assistKey = ROSTER[game.assistP1] || "luisluis";
@@ -9620,6 +9637,9 @@
       game.fighters = [game.p1, game.p2];
     }
 
+    netAcc = 0;
+    game.onlineRematchLocal = false;
+    game.onlineRematchRemote = false;
     game.round = 1;
     startRound();
     setScene("fight");
@@ -9886,6 +9906,7 @@
       const y = startY + i * rowH;
       const sel = i === game.menuIdx;
       const isSmash = item.mode === 6;
+      const isOnlineItem = !!item.online;
       const isLocked = !!item.locked;
       const bx = W / 2 - 290,
         bw = 580,
@@ -9895,15 +9916,15 @@
       }
       ctx.fillStyle = isLocked
         ? sel ? "rgba(44, 38, 66, 0.9)" : "rgba(22, 18, 38, 0.78)"
-        : sel ? "#e8384f" : isSmash ? "rgba(42, 24, 82, 0.92)" : "rgba(28, 20, 56, 0.88)";
+        : sel ? "#e8384f" : isOnlineItem ? "rgba(12, 62, 56, 0.94)" : isSmash ? "rgba(42, 24, 82, 0.92)" : "rgba(28, 20, 56, 0.88)";
       ctx.strokeStyle = isLocked
         ? sel ? "#9c94b8" : "#3a3454"
-        : sel ? "#ffd23b" : isSmash ? "#3ff0ff" : "#3a2d66";
+        : sel ? "#ffd23b" : isOnlineItem ? "#3bff7a" : isSmash ? "#3ff0ff" : "#3a2d66";
       ctx.lineWidth = sel ? 4 : 2;
       ctx.fillRect(bx, y - bh / 2, bw, bh);
       ctx.strokeRect(bx, y - bh / 2, bw, bh);
       richText(item.label, W / 2, y + 1, sel ? 23 : 20, {
-        color: isLocked ? (sel ? "#cfc8e8" : "#7e7699") : sel ? "#ffe14a" : isSmash ? "#3ff0ff" : "#ffffff",
+        color: isLocked ? (sel ? "#cfc8e8" : "#7e7699") : sel ? "#ffe14a" : isOnlineItem ? "#59ff9a" : isSmash ? "#3ff0ff" : "#ffffff",
       });
     }
 
@@ -9913,6 +9934,11 @@
       const item = MENU_ITEMS[game.menuIdx] || MENU_ITEMS[0];
       if (item.locked) {
         SFX.back();
+      } else if (item.mode === 7) {
+        SFX.select();
+        game.mode = 7;
+        game.onlineNotice = "";
+        setScene("onlineLobby");
       } else if (item.mode !== undefined) {
         SFX.select();
         game.mode = item.mode;
@@ -9929,6 +9955,133 @@
     }
   }
 
+  /* ---------------- Escena 2B: LOBBY ONLINE P2P (WebRTC) ---------------- */
+  let netAcc = 0;
+
+  function netSendSelectState() {
+    if (!isOnlineMode() || !NET.isConnected()) return;
+    if (NET.isHost()) {
+      NET.send({ t: "sel", slot: 0, cur: game.selCursorP1, sel: game.selP1, skin: game.skinP1, ready: game.p1Ready });
+    } else {
+      NET.send({ t: "sel", slot: 1, cur: game.selCursorP2, sel: game.selP2, skin: game.skinP2, ready: game.p2Ready });
+    }
+  }
+
+  function netHostStartVS() {
+    if (!isOnlineMode() || !NET.isHost() || !NET.isConnected()) return;
+    const seed = ((Date.now() & 0xffffffff) ^ Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1337;
+    const delay = NET.computeRecommendedDelay();
+    NET.resetMatch(seed, delay);
+    NET.send({
+      t: "start_vs",
+      stageIdx: game.stageIdx,
+      selP1: game.selP1,
+      selP2: game.selP2,
+      skinP1: game.skinP1,
+      skinP2: game.skinP2,
+      seed,
+      delay,
+    });
+    setScene("vs");
+  }
+
+  function computeOnlineChecksum() {
+    const p1 = game.p1;
+    const p2 = game.p2;
+    if (!p1 || !p2) return 0;
+    let h = 2166136261 >>> 0;
+    const mix = (v) => {
+      h ^= (v | 0) & 0xffffffff;
+      h = Math.imul(h, 16777619) >>> 0;
+    };
+    mix(Math.round(p1.x * 10));
+    mix(Math.round(p1.y * 10));
+    mix(Math.round(p1.hp * 10));
+    mix(Math.round(p1.power * 10));
+    mix(p1.facing);
+    mix(Math.round(p2.x * 10));
+    mix(Math.round(p2.y * 10));
+    mix(Math.round(p2.hp * 10));
+    mix(Math.round(p2.power * 10));
+    mix(p2.facing);
+    mix(Math.round(game.timer * 10));
+    return h | 0;
+  }
+
+  if (NET) {
+    NET.onMessage((msg) => {
+      if (!msg || typeof msg !== "object") return;
+      if (msg.t === "connected") {
+        game.mode = 7;
+        game.onlineNotice = "";
+        SFX.select();
+        setScene("select");
+        netSendSelectState();
+      } else if (msg.t === "sel" && isOnlineMode()) {
+        if (msg.slot === 0) {
+          game.selCursorP1 = msg.cur;
+          game.selP1 = msg.sel;
+          game.skinP1 = msg.skin || 0;
+          game.p1Ready = !!msg.ready;
+        } else if (msg.slot === 1) {
+          game.selCursorP2 = msg.cur;
+          game.selP2 = msg.sel;
+          game.skinP2 = msg.skin || 0;
+          game.p2Ready = !!msg.ready;
+        }
+      } else if (msg.t === "go_stage" && isOnlineMode()) {
+        game.selP1 = msg.selP1;
+        game.selP2 = msg.selP2;
+        game.skinP1 = msg.skinP1 || 0;
+        game.skinP2 = msg.skinP2 || 0;
+        game.assistP1 = game.selP1;
+        SFX.select();
+        setScene("stage");
+      } else if (msg.t === "stage" && isOnlineMode()) {
+        game.stageIdx = Math.max(0, Math.min(STAGES.length - 1, msg.idx | 0));
+        SFX.move();
+      } else if (msg.t === "start_vs" && isOnlineMode()) {
+        game.stageIdx = Math.max(0, Math.min(STAGES.length - 1, msg.stageIdx | 0));
+        if (typeof msg.selP1 === "number") game.selP1 = msg.selP1;
+        if (typeof msg.selP2 === "number") game.selP2 = msg.selP2;
+        if (typeof msg.skinP1 === "number") game.skinP1 = msg.skinP1;
+        if (typeof msg.skinP2 === "number") game.skinP2 = msg.skinP2;
+        NET.resetMatch(msg.seed, msg.delay);
+        SFX.select();
+        setScene("vs");
+      } else if (msg.t === "start_fight" && isOnlineMode()) {
+        NET.resetMatch(msg.seed, msg.delay);
+        startMatch();
+      } else if (msg.t === "rematch" && isOnlineMode()) {
+        game.onlineRematchRemote = true;
+        if (NET.isHost() && game.onlineRematchLocal) {
+          netHostStartVS();
+        }
+      } else if (msg.t === "to_select" && isOnlineMode()) {
+        SFX.back();
+        setScene("select");
+        netSendSelectState();
+      } else if (msg.t === "disconnected") {
+        game.onlineNotice = msg.reason || "EL RIVAL SE DESCONECTÓ";
+        if (isOnlineMode() && game.scene !== "menu" && game.scene !== "title") {
+          SFX.back();
+          setScene("onlineLobby");
+        }
+      }
+    });
+  }
+
+  function sceneOnlineLobby(dt) {
+    const mBg = STAGE_BGS[1]?.canvas || STAGE_BGS[0]?.canvas;
+    if (isDrawable(mBg)) ctx.drawImage(mBg, 0, 0);
+    ctx.fillStyle = "rgba(10, 8, 28, 0.86)";
+    ctx.fillRect(0, 0, W, H);
+    if (uiBack() && (!document.activeElement || document.activeElement.tagName !== "INPUT")) {
+      SFX.back();
+      setScene("menu");
+    }
+  }
+
   /* ---------------- Escena 3: SELECCIÓN DE LUCHADOR ESTILO SMASH ---------------- */
   const SMASH_PLAY_MODES = [0, 1, 2, 5, 6];
   const SMASH_MODE_LABELS = {
@@ -9937,6 +10090,7 @@
     2: "Solo Battle · VS CPU",
     5: "Entrenamiento",
     6: "Free For All · Smash",
+    7: "Versus Online · 1v1 P2P",
   };
   const SMASH_DIFF_SHORT = ["FÁCIL", "NORMAL", "DIFÍCIL", "PRO"];
   const SMASH_CARD_THEMES = {
@@ -10420,7 +10574,8 @@
   function sceneSelect(dt) {
     const e0 = pads.edge[0] || {};
     const e1 = pads.edge[1] || {};
-    const is2P = game.mode === 1;
+    const isOnline = isOnlineMode();
+    const is2P = game.mode === 1 || isOnline;
     const hasPad2 = !!pads[1]?.connected;
 
     const totalTiles = ROSTER.length + 1;
@@ -10558,7 +10713,11 @@
     // Sub-línea informativa discreta arriba de la grilla
     let topSubMsg = "";
     let topSubCol = "#9ca8c9";
-    if (is2P) {
+    if (isOnline) {
+      const roleLbl = NET.isHost() ? "TÚ ERES P1 (HOST)" : "TÚ ERES P2 (INVITADO)";
+      topSubMsg = `🌐 SALA ${NET.roomCode}  ·  ${roleLbl}  ·  PING: ${NET.rttMs || "--"}ms  ·  ELIGE TU LUCHADOR Y CONFIRMA`;
+      topSubCol = "#59ff9a";
+    } else if (is2P) {
       topSubMsg = `MANDO 1: ${pads[0].connected ? "CONECTADO" : "TECLADO"}   ·   MANDO 2: ${
         hasPad2 ? "CONECTADO" : "TECLADO (o 2° paso con 1P)"
       }`;
@@ -10994,7 +11153,17 @@
       }
       if (!clickHandled && mouseIn(backRect.x, backRect.y, backRect.w, backRect.h)) {
         SFX.back();
-        if (is2P) {
+        if (isOnline) {
+          if (NET.isHost() && game.p1Ready) {
+            game.p1Ready = false;
+            netSendSelectState();
+          } else if (NET.isGuest() && game.p2Ready) {
+            game.p2Ready = false;
+            netSendSelectState();
+          } else {
+            setScene("menu");
+          }
+        } else if (is2P) {
           if (game.p2Ready) game.p2Ready = false;
           else if (game.p1Ready) game.p1Ready = false;
           else setScene("menu");
@@ -11005,7 +11174,7 @@
         }
         clickHandled = true;
       }
-      if (!clickHandled && mouseIn(modeRect.x, modeRect.y, modeRect.w, modeRect.h)) {
+      if (!clickHandled && !isOnline && mouseIn(modeRect.x, modeRect.y, modeRect.w, modeRect.h)) {
         const curPos = SMASH_PLAY_MODES.indexOf(game.mode);
         game.mode = SMASH_PLAY_MODES[(curPos + 1) % SMASH_PLAY_MODES.length];
         game.selStep = 0;
@@ -11016,14 +11185,16 @@
         SFX.move();
         clickHandled = true;
       }
-      if (!clickHandled && skinP1Rect && mouseIn(skinP1Rect.x, skinP1Rect.y, skinP1Rect.w, skinP1Rect.h)) {
+      if (!clickHandled && skinP1Rect && (!isOnline || NET.isHost()) && mouseIn(skinP1Rect.x, skinP1Rect.y, skinP1Rect.w, skinP1Rect.h)) {
         game.skinP1 = (game.skinP1 + 1) % SKIN_FILTERS.length;
         SFX.Bell ? SFX.bikeBell() : SFX.move();
+        if (isOnline) netSendSelectState();
         clickHandled = true;
       }
-      if (!clickHandled && skinP2Rect && mouseIn(skinP2Rect.x, skinP2Rect.y, skinP2Rect.w, skinP2Rect.h)) {
+      if (!clickHandled && skinP2Rect && (!isOnline || NET.isGuest()) && mouseIn(skinP2Rect.x, skinP2Rect.y, skinP2Rect.w, skinP2Rect.h)) {
         game.skinP2 = (game.skinP2 + 1) % SKIN_FILTERS.length;
         SFX.Bell ? SFX.bikeBell() : SFX.move();
+        if (isOnline) netSendSelectState();
         clickHandled = true;
       }
       if (!clickHandled) {
@@ -11036,7 +11207,7 @@
           }
         }
       }
-      if (!clickHandled && readyP1Rect && mouseIn(readyP1Rect.x, readyP1Rect.y, readyP1Rect.w, readyP1Rect.h)) {
+      if (!clickHandled && readyP1Rect && (!isOnline || NET.isHost()) && mouseIn(readyP1Rect.x, readyP1Rect.y, readyP1Rect.w, readyP1Rect.h)) {
         if (is2P) {
           if (game.p1Ready) {
             game.p1Ready = false;
@@ -11044,12 +11215,13 @@
           } else {
             confirmP1_2P();
           }
+          if (isOnline) netSendSelectState();
         } else {
           confirmSolo();
         }
         clickHandled = true;
       }
-      if (!clickHandled && readyP2Rect && mouseIn(readyP2Rect.x, readyP2Rect.y, readyP2Rect.w, readyP2Rect.h)) {
+      if (!clickHandled && readyP2Rect && (!isOnline || NET.isGuest()) && mouseIn(readyP2Rect.x, readyP2Rect.y, readyP2Rect.w, readyP2Rect.h)) {
         if (is2P) {
           if (game.p2Ready) {
             game.p2Ready = false;
@@ -11057,6 +11229,7 @@
           } else {
             confirmP2_2P();
           }
+          if (isOnline) netSendSelectState();
         }
         clickHandled = true;
       }
@@ -11066,6 +11239,26 @@
             const locked = t.idx < ROSTER.length && isCharLocked(ROSTER[t.idx]);
             if (locked) {
               SFX.back();
+            } else if (isOnline) {
+              if (NET.isHost() && !game.p1Ready) {
+                if (game.selCursorP1 === t.idx) {
+                  confirmP1_2P();
+                } else {
+                  game.selCursorP1 = t.idx;
+                  if (t.idx < ROSTER.length) game.selP1 = t.idx;
+                  SFX.move();
+                }
+                netSendSelectState();
+              } else if (NET.isGuest() && !game.p2Ready) {
+                if (game.selCursorP2 === t.idx) {
+                  confirmP2_2P();
+                } else {
+                  game.selCursorP2 = t.idx;
+                  if (t.idx < ROSTER.length) game.selP2 = t.idx;
+                  SFX.move();
+                }
+                netSendSelectState();
+              }
             } else if (is2P) {
               if (!game.p1Ready) {
                 if (game.selCursorP1 === t.idx) {
@@ -11111,7 +11304,74 @@
     // 7. Controles de teclado / gamepad (2D + confirmar + volver + dificultad)
     let p1Back = false;
     let p2Back = false;
-    if (is2P) {
+    if (isOnline) {
+      const myIsP1 = NET.isHost();
+      const myReadyKey = myIsP1 ? "p1Ready" : "p2Ready";
+      const myCurKey = myIsP1 ? "selCursorP1" : "selCursorP2";
+      const mySelKey = myIsP1 ? "selP1" : "selP2";
+      const mySkinKey = myIsP1 ? "skinP1" : "skinP2";
+      let changed = false;
+
+      if (!game[myReadyKey]) {
+        if (uiLeft() || !!e0.left) {
+          game[myCurKey] = stepHorizontal(game[myCurKey], -1);
+          if (game[myCurKey] < ROSTER.length) game[mySelKey] = game[myCurKey];
+          SFX.move();
+          changed = true;
+        }
+        if (uiRight() || !!e0.right) {
+          game[myCurKey] = stepHorizontal(game[myCurKey], 1);
+          if (game[myCurKey] < ROSTER.length) game[mySelKey] = game[myCurKey];
+          SFX.move();
+          changed = true;
+        }
+        if (uiUp() || !!e0.up) {
+          game[myCurKey] = stepVertical(game[myCurKey], -1);
+          if (game[myCurKey] < ROSTER.length) game[mySelKey] = game[myCurKey];
+          SFX.move();
+          changed = true;
+        }
+        if (uiDown() || !!e0.down) {
+          game[myCurKey] = stepVertical(game[myCurKey], 1);
+          if (game[myCurKey] < ROSTER.length) game[mySelKey] = game[myCurKey];
+          SFX.move();
+          changed = true;
+        }
+        if (jp("KeyC") || !!(e0.x || e0.y || e0.lb || e0.rb)) {
+          game[mySkinKey] = (game[mySkinKey] + 1) % SKIN_FILTERS.length;
+          SFX.Bell ? SFX.bikeBell() : SFX.move();
+          changed = true;
+        }
+        if (!clickHandled && (uiConfirm() || !!(e0.a || e0.start))) {
+          if (myIsP1) confirmP1_2P();
+          else confirmP2_2P();
+          changed = true;
+        }
+      }
+      if (uiBack() || !!(e0.b || e0.back)) {
+        SFX.back();
+        if (game[myReadyKey]) {
+          game[myReadyKey] = false;
+          changed = true;
+        } else {
+          setScene("menu");
+          return;
+        }
+      }
+      if (changed) netSendSelectState();
+
+      if (game.p1Ready && game.p2Ready && NET.isHost()) {
+        game.assistP1 = game.selP1;
+        NET.send({
+          t: "go_stage",
+          selP1: game.selP1,
+          selP2: game.selP2,
+          skinP1: game.skinP1,
+          skinP2: game.skinP2,
+        });
+        setScene("stage");
+      }
+    } else if (is2P) {
       const wasP1Ready = game.p1Ready;
       const p1Left = anyPressed("a") || !!e0.left;
       const p1Right = anyPressed("d") || !!e0.right;
@@ -11263,34 +11523,55 @@
     richText("ELIGE EL ESCENARIO DE PELEA", W / 2, 58, 52, { color: "#ffd23b" });
     richText(st.title, W / 2, H - 134, st.title.length > 26 ? 34 : 48, { color: "#ffffff" });
     richText(st.sub, W / 2, H - 82, st.sub.length > 44 ? 22 : 28, { color: "#3ff0ff" });
+    if (isOnlineMode() && NET.isGuest()) {
+      pixelText(`🌐 SALA ${NET.roomCode} · ESPERANDO QUE EL HOST CONFIRME EL ESCENARIO...`, W / 2, H - 30, 11, "#59ff9a");
+      if (uiBack()) {
+        SFX.back();
+        setScene("menu");
+      }
+      return;
+    }
+
     pixelText(`< ESCENARIO ${game.stageIdx + 1} / ${STAGES.length} · FLECHAS IZQ/DER · [ENTER] ELEGIR >`, W / 2, H - 30, 11, "#ffe14a");
 
     if (uiLeft()) {
       game.stageIdx = (game.stageIdx + STAGES.length - 1) % STAGES.length;
       SFX.move();
+      if (isOnlineMode()) NET.send({ t: "stage", idx: game.stageIdx });
     }
     if (uiRight()) {
       game.stageIdx = (game.stageIdx + 1) % STAGES.length;
       SFX.move();
+      if (isOnlineMode()) NET.send({ t: "stage", idx: game.stageIdx });
     }
     if (uiConfirm()) {
       SFX.select();
-      setScene("vs");
+      if (isOnlineMode()) netHostStartVS();
+      else setScene("vs");
     }
     if (uiBack()) {
       SFX.back();
-      setScene("select");
+      if (isOnlineMode()) {
+        NET.send({ t: "to_select" });
+        setScene("select");
+        netSendSelectState();
+      } else {
+        setScene("select");
+      }
     }
     if (mouse.clicked) {
       if (mouse.x < W * 0.32 && mouse.y < H - 180) {
         game.stageIdx = (game.stageIdx + STAGES.length - 1) % STAGES.length;
         SFX.move();
+        if (isOnlineMode()) NET.send({ t: "stage", idx: game.stageIdx });
       } else if (mouse.x > W * 0.68 && mouse.y < H - 180) {
         game.stageIdx = (game.stageIdx + 1) % STAGES.length;
         SFX.move();
+        if (isOnlineMode()) NET.send({ t: "stage", idx: game.stageIdx });
       } else {
         SFX.select();
-        setScene("vs");
+        if (isOnlineMode()) netHostStartVS();
+        else setScene("vs");
       }
     }
   }
@@ -11353,23 +11634,257 @@
     pixelText(d1.taunts[0][1], 290, 642, 11, "#ffe14a");
     pixelText(d2.taunts[0][1], W - 290, 642, 11, "#ffe14a");
 
-    if (game.t > 2.3 || uiConfirm()) {
+    if (isOnlineMode()) {
+      pixelText(`🌐 SALA ${NET.roomCode} · PING ${NET.rttMs || "--"}ms · DELAY ${NET.inputDelay}f`, W / 2, H - 28, 11, "#59ff9a");
+      if (NET.isHost() && (game.t > 2.3 || uiConfirm())) {
+        NET.resetMatch(NET.matchSeed, NET.inputDelay);
+        NET.send({ t: "start_fight", seed: NET.matchSeed, delay: NET.inputDelay });
+        startMatch();
+      }
+    } else if (game.t > 2.3 || uiConfirm()) {
       startMatch();
     }
   }
 
   /* ---------------- Escena 6: COMBATE PRINCIPAL (1280x720) ---------------- */
+  function stepFightLogic(dt, c1Override = null, c2Override = null) {
+    const p1 = game.p1,
+      p2 = game.p2;
+    const fighters = game.fighters && game.fighters.length ? game.fighters : [p1, p2].filter(Boolean);
+    if (!p1 || !p2) return;
+
+    if (slowmoT > 0) {
+      slowmoT = Math.max(0, slowmoT - dt);
+      if (slowmoT <= 0) slowmo = 1;
+    }
+
+    const effDt = hitStop > 0 ? 0 : dt * slowmo;
+    if (hitStop > 0) hitStop = Math.max(0, hitStop - dt);
+
+    game.phaseT += dt;
+
+    if (game.phase === "intro") {
+      const seq = game.introSeq;
+      const startFightNow = () => {
+        game.introSeq = null;
+        cam.focus = null;
+        for (const f of fighters) f.endIntro();
+        game.phase = "fight";
+        game.phaseT = 0;
+        flash = 0.35;
+        shake(0.28, 12);
+        SFX.bell();
+        speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, {
+          prio: VOICE_PRIO.CRITICAL,
+          forceInterrupt: true,
+          audioUrl: "assets/voices/announcer/pelea.mp3?v=el2",
+        });
+        popText(W / 2, H / 2 - 40, "¡PELEA CONCHETUMADRE!", { size: 64, color: "#ffd23b", life: 1.15, vy: 0 });
+      };
+
+      if (seq && seq.stage === "present" && seq.order && seq.order.length) {
+        const cur = seq.order[seq.step];
+        const isFfa = seq.order.length > 2;
+        const minDur = isOnlineMode() ? 1.5 : isFfa ? 1.4 : 1.7;
+        const maxDur = isOnlineMode() ? 1.5 : 8.0;
+
+        if (cur) {
+          cam.focus = { x: cur.x, y: isSmashMode() ? (cur.y || 0) * 0.9 : 0, z: isFfa ? 1.04 : 1.32, t: 0.25 };
+          if (!seq.spoken) {
+            bubbles = [];
+            for (const f of fighters) if (f !== cur) f.endIntro();
+            cur.startIntro();
+            seq.spoken = true;
+          }
+        }
+        seq.stepT += dt;
+
+        // Saltar presentación directo a la cuenta regresiva 3-2-1 solo con Enter o Start tras 0.9s (deshabilitado en online para mantener determinismo)
+        const skipPressed = !isOnlineMode() && game.phaseT > 0.9 && (jp("Enter") || (pads.edge[0] && pads.edge[0].start));
+        const stepFinished = isOnlineMode()
+          ? seq.stepT >= minDur
+          : seq.stepT >= minDur && (!VoiceDirector.isSpeaking(cur) || seq.stepT >= maxDur);
+
+        if (skipPressed) {
+          clearSpeech();
+          bubbles = [];
+          for (const f of fighters) f.endIntro();
+          cam.focus = null;
+          seq.stage = "countdown";
+          seq.cdNum = 3;
+          seq.cdT = 0;
+          seq.cdSpoken = 0;
+        } else if (stepFinished) {
+          bubbles = [];
+          seq.step++;
+          seq.stepT = 0;
+          seq.spoken = false;
+          if (seq.step >= seq.order.length) {
+            for (const f of fighters) f.endIntro();
+            cam.focus = null;
+            seq.stage = "countdown";
+            seq.cdNum = 3;
+            seq.cdT = 0;
+            seq.cdSpoken = 0;
+          }
+        }
+      } else if (seq && seq.stage === "countdown") {
+        cam.focus = null;
+        if (seq.cdSpoken !== seq.cdNum) {
+          seq.cdSpoken = seq.cdNum;
+          const numWords = { 3: "¡Tres!", 2: "¡Dos!", 1: "¡Uno!" };
+          tone(seq.cdNum === 1 ? 880 : seq.cdNum === 2 ? 660 : 520, 0.14, "square", 0.22);
+          speakText(numWords[seq.cdNum] || String(seq.cdNum), 0.95, 1.12, true, false, {
+            prio: VOICE_PRIO.CRITICAL,
+            forceInterrupt: true,
+            audioUrl: `assets/voices/announcer/cd_${seq.cdNum}.mp3?v=el2`,
+          });
+        }
+        seq.cdT += dt;
+        if (seq.cdT >= 0.72) {
+          seq.cdT = 0;
+          seq.cdNum--;
+          if (seq.cdNum <= 0) {
+            startFightNow();
+          }
+        }
+      } else {
+        startFightNow();
+      }
+    } else if (game.phase === "fight" || game.phase === "finish") {
+      if (game.phase === "fight" && game.mode !== 5) {
+        game.timer = Math.max(0, game.timer - effDt);
+        if (game.timer <= 0) {
+          if (isSmashMode()) {
+            const alive = game.activeFighters().slice().sort((a, b) => (b.stocks - a.stocks) || (a.smashPct - b.smashPct));
+            game.phase = "ko";
+            game.phaseT = 0;
+            game.winner = alive[0] || p1;
+            announce("ann_ko");
+          } else {
+            const w = p1.hp >= p2.hp ? p1 : p2;
+            const l = w === p1 ? p2 : p1;
+            game.onKO(l, w, false);
+          }
+        }
+      }
+      if (game.phase === "finish" && game.finish) {
+        game.finish.t += effDt;
+        if (game.finish.t >= FINISH_WINDOW) {
+          const { l, w } = game.finish;
+          game.finish = null;
+          l.hp = 0;
+          l.setState("ko");
+          game.onKO(l, w, false);
+        }
+      }
+
+      if (isSmashMode()) {
+        const alive = game.activeFighters();
+        for (const f of alive) {
+          const opps = alive.filter((x) => x !== f);
+          const ctl = f.cpu ? aiControlSmash(f, opps, effDt) : readPlayer(0);
+          const nearest = opps.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0];
+          f.update(effDt, nearest, ctl);
+          checkSmashBlast(f);
+        }
+        // Separación suave entre luchadores vivos en Smash (escala reducida)
+        const stillAlive = game.activeFighters();
+        for (let i = 0; i < stillAlive.length; i++) {
+          for (let j = i + 1; j < stillAlive.length; j++) {
+            const a = stillAlive[i],
+              b = stillAlive[j];
+            if (Math.abs(a.x - b.x) < 46 && Math.abs(a.y - b.y) < 78) {
+              const dir = a.x <= b.x ? -1 : 1;
+              a.x += dir * 2;
+              b.x -= dir * 2;
+            }
+          }
+        }
+        updateProjectiles(effDt, stillAlive);
+        updateAssists(effDt);
+        updatePuxCars(effDt, stillAlive);
+        updateCondonRain(effDt, stillAlive);
+      } else {
+        const c1 = c1Override || readPlayer(0);
+        const c2 = c2Override || (p2.cpu ? aiControl(p2, p1, effDt) : readPlayer(1));
+        p1.update(effDt, p2, c1);
+        p2.update(effDt, p1, c2);
+
+        // Separación física de cuerpos para que no se solapen
+        if (Math.abs(p1.x - p2.x) < 88 && Math.abs(p1.y - p2.y) < 120) {
+          const mid = (p1.x + p2.x) / 2;
+          const dir = p1.x <= p2.x ? -1 : 1;
+          p1.x = clamp(mid + dir * 44, LEFT, RIGHT);
+          p2.x = clamp(mid - dir * 44, LEFT, RIGHT);
+        }
+
+        updateProjectiles(effDt, [p1, p2]);
+        updateAssists(effDt);
+        updatePuxCars(effDt, [p1, p2]);
+        updateBossHazards(effDt, [p1, p2]);
+        updateCondonRain(effDt, [p1, p2]);
+      }
+    } else if (game.phase === "humil") {
+      updateHumil(effDt);
+    } else if (game.phase === "ko") {
+      if (isSmashMode()) {
+        for (const f of game.activeFighters()) f.update(effDt, null, {});
+        if (game.phaseT > 2.2) {
+          setScene("result");
+        }
+      } else {
+        p1.update(effDt, p2, {});
+        p2.update(effDt, p1, {});
+        if (game.phaseT > 2.2) {
+          const need = Math.ceil(ROUNDS_TO_WIN / 2);
+          if (p1.wins >= need || p2.wins >= need) {
+            setScene("result");
+          } else {
+            game.round++;
+            startRound();
+          }
+        }
+      }
+    }
+
+    // Actualizar barras diferidas (lagHp), partículas y cámara
+    for (const f of fighters) {
+      if (f.lagDelay > 0) f.lagDelay -= dt;
+      else f.lagHp = lerp(f.lagHp, f.hp, dt * 6);
+    }
+    if (game.mode === 5) {
+      p1.power = MAX_POWER;
+      if (p2.hp < MAX_HP && game.time - p2.lastHit > 1.8) p2.hp = MAX_HP;
+    }
+    if (game.comboFx) game.comboFx.t += dt;
+    if (game.superFx) {
+      game.superFx.t += dt;
+      if (game.superFx.t >= game.superFx.life) game.superFx = null;
+    }
+    if (game.courtActive) {
+      game.courtT = Math.max(0, (game.courtT || 0) - dt);
+      if (game.courtT <= 0) {
+        game.courtActive = false;
+        game.floorBlood = [];
+        game.courtFlash = 0.35;
+      }
+    }
+    camUpdate(dt, game.activeFighters());
+  }
+
   function sceneFight(dt) {
     const p1 = game.p1,
       p2 = game.p2;
     const fighters = game.fighters && game.fighters.length ? game.fighters : [p1, p2].filter(Boolean);
+    const online = isOnlineMode();
 
-    // Pausa (ESC) o Lista de Movimientos (F1) — libera P (Apoyo) y M (Ultra) en combate
+    // Pausa (ESC) o Lista de Movimientos (F1) — en modo online ESC abre menú local sin congelar la red
     if (jp("Escape")) {
       game.paused = !game.paused;
       SFX.select();
     }
-    if (jp("F1")) {
+    if (!online && jp("F1")) {
       game.movesReturn = "fight";
       setScene("moves");
       return;
@@ -11380,216 +11895,58 @@
       return;
     }
 
-    if (!game.paused) {
-      const effDt = hitStop > 0 ? 0 : dt * slowmo;
-      if (hitStop > 0) hitStop = Math.max(0, hitStop - dt);
-
-      game.phaseT += dt;
-
-      if (game.phase === "intro") {
-        const seq = game.introSeq;
-        const startFightNow = () => {
-          game.introSeq = null;
-          cam.focus = null;
-          for (const f of fighters) f.endIntro();
-          game.phase = "fight";
-          game.phaseT = 0;
-          flash = 0.35;
-          shake(0.28, 12);
-          SFX.bell();
-          speakText("¡PELEA CONCHETUMADRE!", 0.92, 1.08, true, false, {
-            prio: VOICE_PRIO.CRITICAL,
-            forceInterrupt: true,
-            audioUrl: "assets/voices/announcer/pelea.mp3?v=el2",
-          });
-          popText(W / 2, H / 2 - 40, "¡PELEA CONCHETUMADRE!", { size: 64, color: "#ffd23b", life: 1.15, vy: 0 });
-        };
-
-        if (seq && seq.stage === "present" && seq.order && seq.order.length) {
-          const cur = seq.order[seq.step];
-          const isFfa = seq.order.length > 2;
-          const minDur = isFfa ? 1.4 : 1.7;
-          const maxDur = 8.0;
-
-          if (cur) {
-            cam.focus = { x: cur.x, y: isSmashMode() ? (cur.y || 0) * 0.9 : 0, z: isFfa ? 1.04 : 1.32, t: 0.25 };
-            if (!seq.spoken) {
-              bubbles = [];
-              for (const f of fighters) if (f !== cur) f.endIntro();
-              cur.startIntro();
-              seq.spoken = true;
-            }
+    if (online) {
+      if (!NET.isConnected()) {
+        game.onlineNotice = "CONEXIÓN PERDIDA CON EL RIVAL";
+        setScene("onlineLobby");
+        return;
+      }
+      netAcc = Math.min(0.1, netAcc + dt);
+      let firstSubstep = true;
+      while (netAcc >= FIXED_DT) {
+        if (NET.shouldSendInput()) {
+          let localCtl = game.paused ? NET.emptyInput() : controlState("solo", true);
+          if (!firstSubstep && !game.paused) {
+            localCtl = {
+              left: localCtl.left,
+              right: localCtl.right,
+              down: localCtl.down,
+              up: false,
+              upHeld: localCtl.upHeld,
+              punch: false,
+              hpunch: false,
+              kick: false,
+              hkick: false,
+              special: false,
+              powerKey: false,
+              superKey: false,
+              ultraKey: false,
+              fatalKey: false,
+              taunt: false,
+              assist: false,
+              dash: false,
+            };
           }
-          seq.stepT += dt;
-
-          // Saltar presentación directo a la cuenta regresiva 3-2-1 solo con Enter o Start tras 0.9s
-          const skipPressed = game.phaseT > 0.9 && (jp("Enter") || (pads.edge[0] && pads.edge[0].start));
-          if (skipPressed) {
-            clearSpeech();
-            bubbles = [];
-            for (const f of fighters) f.endIntro();
-            cam.focus = null;
-            seq.stage = "countdown";
-            seq.cdNum = 3;
-            seq.cdT = 0;
-            seq.cdSpoken = 0;
-          } else if (seq.stepT >= minDur && (!VoiceDirector.isSpeaking(cur) || seq.stepT >= maxDur)) {
-            bubbles = [];
-            seq.step++;
-            seq.stepT = 0;
-            seq.spoken = false;
-            if (seq.step >= seq.order.length) {
-              for (const f of fighters) f.endIntro();
-              cam.focus = null;
-              seq.stage = "countdown";
-              seq.cdNum = 3;
-              seq.cdT = 0;
-              seq.cdSpoken = 0;
-            }
+          NET.queueLocalInput(localCtl);
+          firstSubstep = false;
+        }
+        if (NET.canStep()) {
+          const pkt = NET.consumeFrame();
+          stepFightLogic(FIXED_DT, pkt.p1, pkt.p2);
+          if (pkt.frame > 0 && pkt.frame % 60 === 0 && game.phase === "fight") {
+            NET.reportChecksum(pkt.frame, computeOnlineChecksum());
           }
-        } else if (seq && seq.stage === "countdown") {
-          cam.focus = null;
-          if (seq.cdSpoken !== seq.cdNum) {
-            seq.cdSpoken = seq.cdNum;
-            const numWords = { 3: "¡Tres!", 2: "¡Dos!", 1: "¡Uno!" };
-            tone(seq.cdNum === 1 ? 880 : seq.cdNum === 2 ? 660 : 520, 0.14, "square", 0.22);
-            speakText(numWords[seq.cdNum] || String(seq.cdNum), 0.95, 1.12, true, false, {
-              prio: VOICE_PRIO.CRITICAL,
-              forceInterrupt: true,
-              audioUrl: `assets/voices/announcer/cd_${seq.cdNum}.mp3?v=el2`,
-            });
-          }
-          seq.cdT += dt;
-          if (seq.cdT >= 0.72) {
-            seq.cdT = 0;
-            seq.cdNum--;
-            if (seq.cdNum <= 0) {
-              startFightNow();
-            }
-          }
+          netAcc -= FIXED_DT;
+          if (game.scene !== "fight") return;
         } else {
-          startFightNow();
-        }
-      } else if (game.phase === "fight" || game.phase === "finish") {
-        if (game.phase === "fight" && game.mode !== 5) {
-          game.timer = Math.max(0, game.timer - effDt);
-          if (game.timer <= 0) {
-            if (isSmashMode()) {
-              const alive = game.activeFighters().slice().sort((a, b) => (b.stocks - a.stocks) || (a.smashPct - b.smashPct));
-              game.phase = "ko";
-              game.phaseT = 0;
-              game.winner = alive[0] || p1;
-              announce("ann_ko");
-            } else {
-              const w = p1.hp >= p2.hp ? p1 : p2;
-              const l = w === p1 ? p2 : p1;
-              game.onKO(l, w, false);
-            }
-          }
-        }
-        if (game.phase === "finish" && game.finish) {
-          game.finish.t += effDt;
-          if (game.finish.t >= FINISH_WINDOW) {
-            const { l, w } = game.finish;
-            game.finish = null;
-            l.hp = 0;
-            l.setState("ko");
-            game.onKO(l, w, false);
-          }
-        }
-
-        if (isSmashMode()) {
-          const alive = game.activeFighters();
-          for (const f of alive) {
-            const opps = alive.filter((x) => x !== f);
-            const ctl = f.cpu ? aiControlSmash(f, opps, effDt) : readPlayer(0);
-            const nearest = opps.slice().sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0];
-            f.update(effDt, nearest, ctl);
-            checkSmashBlast(f);
-          }
-          // Separación suave entre luchadores vivos en Smash (escala reducida)
-          const stillAlive = game.activeFighters();
-          for (let i = 0; i < stillAlive.length; i++) {
-            for (let j = i + 1; j < stillAlive.length; j++) {
-              const a = stillAlive[i],
-                b = stillAlive[j];
-              if (Math.abs(a.x - b.x) < 46 && Math.abs(a.y - b.y) < 78) {
-                const dir = a.x <= b.x ? -1 : 1;
-                a.x += dir * 2;
-                b.x -= dir * 2;
-              }
-            }
-          }
-          updateProjectiles(effDt, stillAlive);
-          updateAssists(effDt);
-          updatePuxCars(effDt, stillAlive);
-          updateCondonRain(effDt, stillAlive);
-        } else {
-          const c1 = readPlayer(0);
-          const c2 = p2.cpu ? aiControl(p2, p1, effDt) : readPlayer(1);
-          p1.update(effDt, p2, c1);
-          p2.update(effDt, p1, c2);
-
-          // Separación física de cuerpos para que no se solapen
-          if (Math.abs(p1.x - p2.x) < 88 && Math.abs(p1.y - p2.y) < 120) {
-            const mid = (p1.x + p2.x) / 2;
-            const dir = p1.x <= p2.x ? -1 : 1;
-            p1.x = clamp(mid + dir * 44, LEFT, RIGHT);
-            p2.x = clamp(mid - dir * 44, LEFT, RIGHT);
-          }
-
-          updateProjectiles(effDt, [p1, p2]);
-          updateAssists(effDt);
-          updatePuxCars(effDt, [p1, p2]);
-          updateBossHazards(effDt, [p1, p2]);
-          updateCondonRain(effDt, [p1, p2]);
-        }
-      } else if (game.phase === "humil") {
-        updateHumil(effDt);
-      } else if (game.phase === "ko") {
-        if (isSmashMode()) {
-          for (const f of game.activeFighters()) f.update(effDt, null, {});
-          if (game.phaseT > 2.2) {
-            setScene("result");
-          }
-        } else {
-          p1.update(effDt, p2, {});
-          p2.update(effDt, p1, {});
-          if (game.phaseT > 2.2) {
-            const need = Math.ceil(ROUNDS_TO_WIN / 2);
-            if (p1.wins >= need || p2.wins >= need) {
-              setScene("result");
-            } else {
-              game.round++;
-              startRound();
-            }
-          }
+          NET.waitingRemote = true;
+          netAcc = Math.min(netAcc, FIXED_DT);
+          break;
         }
       }
-
-      // Actualizar barras diferidas (lagHp), partículas y cámara
-      for (const f of fighters) {
-        if (f.lagDelay > 0) f.lagDelay -= dt;
-        else f.lagHp = lerp(f.lagHp, f.hp, dt * 6);
-      }
-      if (game.mode === 5) {
-        p1.power = MAX_POWER;
-        if (p2.hp < MAX_HP && game.time - p2.lastHit > 1.8) p2.hp = MAX_HP;
-      }
-      if (game.comboFx) game.comboFx.t += dt;
-      if (game.superFx) {
-        game.superFx.t += dt;
-        if (game.superFx.t >= game.superFx.life) game.superFx = null;
-      }
-      if (game.courtActive) {
-        game.courtT = Math.max(0, (game.courtT || 0) - dt);
-        if (game.courtT <= 0) {
-          game.courtActive = false;
-          game.floorBlood = [];
-          game.courtFlash = 0.35;
-        }
-      }
-      camUpdate(dt, game.activeFighters());
+    } else if (!game.paused) {
+      stepFightLogic(dt, null, null);
+      if (game.scene !== "fight") return;
     }
 
     // Dibujar Escenario + Mundo 2.5D
@@ -11780,19 +12137,47 @@
       flash = Math.max(0, flash - dt * 2.4);
     }
 
+    if (online) {
+      const pingTxt = `🌐 SALA ${NET.roomCode} · ${NET.isHost() ? "P1" : "P2"} · PING ${NET.rttMs || "--"}ms · ${NET.inputDelay}f`;
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 8, 28, 0.72)";
+      ctx.fillRect(W / 2 - 190, 6, 380, 20);
+      pixelText(pingTxt, W / 2, 16, 8, NET.rttMs > 120 ? "#ff9a1f" : "#59ff9a", "center", null);
+      ctx.restore();
+      if (NET.waitingRemote) {
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 8, 28, 0.75)";
+        ctx.fillRect(W / 2 - 220, H / 2 - 28, 440, 56);
+        ctx.strokeStyle = "#ffd23b";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(W / 2 - 220, H / 2 - 28, 440, 56);
+        richText("ESPERANDO AL RIVAL...", W / 2, H / 2 + 2, 26, { color: "#ffd23b" });
+        ctx.restore();
+      }
+    }
+
     if (game.paused) {
       ctx.fillStyle = "rgba(8, 4, 22, 0.82)";
       ctx.fillRect(0, 0, W, H);
-      richText("JUEGO EN PAUSA", W / 2, 220, 62, { color: "#ffd23b" });
-      richText("PULSA [ESC / START] CONTINUAR · [M / F1] PODERES · [BACKSPACE / B] MENÚ", W / 2, 320, 24, { color: "#ffffff" });
-      if (jp("KeyM")) {
-        game.movesReturn = "fight";
-        setScene("moves");
-        return;
-      }
-      if (jp("Backspace")) {
-        game.paused = false;
-        setScene("menu");
+      if (online) {
+        richText("COMBATE ONLINE EN CURSO", W / 2, 220, 48, { color: "#59ff9a" });
+        richText("PULSA [ESC] VOLVER AL COMBATE · [BACKSPACE] ABANDONAR SALA", W / 2, 315, 22, { color: "#ffffff" });
+        if (jp("Backspace")) {
+          game.paused = false;
+          setScene("menu");
+        }
+      } else {
+        richText("JUEGO EN PAUSA", W / 2, 220, 62, { color: "#ffd23b" });
+        richText("PULSA [ESC / START] CONTINUAR · [M / F1] PODERES · [BACKSPACE / B] MENÚ", W / 2, 320, 24, { color: "#ffffff" });
+        if (jp("KeyM")) {
+          game.movesReturn = "fight";
+          setScene("moves");
+          return;
+        }
+        if (jp("Backspace")) {
+          game.paused = false;
+          setScene("menu");
+        }
       }
     }
   }
@@ -11913,6 +12298,35 @@
     } else if (isStoryLoss) {
       pixelText("🚫 ¡SE ACABARON LAS 5 RENOVACIONES DE CONTRATO! ¡PA' LA CASA A DORMIR LA CAÑA!", 820, 355, 11, "#ff5252");
     }
+    if (isOnlineMode()) {
+      const statusTxt = game.onlineRematchLocal
+        ? "⏳ ESPERANDO QUE EL RIVAL ACEPTE LA REVANCHA..."
+        : game.onlineRematchRemote
+          ? "🔥 ¡EL RIVAL PIDE REVANCHA! PULSA [ENTER] PARA ACEPTAR"
+          : "PULSA [ENTER / ESPACIO] PARA REVANCHA · [C] CAMBIAR LUCHADOR · [ESC] SALIR";
+      pixelText(`🌐 SALA ${NET.roomCode} · PING ${NET.rttMs || "--"}ms`, 820, 355, 12, "#59ff9a");
+      pixelText(statusTxt, 820, 560, 11, "#ffe14a");
+      if (!game.onlineRematchLocal && (uiConfirm() || (mouse.clicked && game.t > 0.35))) {
+        SFX.select();
+        game.onlineRematchLocal = true;
+        NET.send({ t: "rematch" });
+        if (NET.isHost() && game.onlineRematchRemote) {
+          netHostStartVS();
+        }
+      }
+      if (jp("KeyC")) {
+        SFX.select();
+        NET.send({ t: "to_select" });
+        setScene("select");
+        netSendSelectState();
+      }
+      if (uiBack()) {
+        SFX.back();
+        setScene("menu");
+      }
+      return;
+    }
+
     const promptMsg = autoCreditsAfterResult
       ? `PULSA [ENTER / ESPACIO] PARA CRÉDITOS (AUTO EN ${Math.max(1, Math.ceil(4.5 - game.t))}s) · [ESC] MENÚ`
       : goToCreditsAfterResult
@@ -13949,6 +14363,7 @@
     const scenes = {
       title: sceneTitle,
       menu: sceneMenu,
+      onlineLobby: sceneOnlineLobby,
       select: sceneSelect,
       stage: sceneStage,
       vs: sceneVS,
@@ -13986,6 +14401,7 @@
 
   window.NIMBUS = {
     game,
+    NET,
     setScene,
     startMatch,
     deleteCustomFighter,
@@ -14000,8 +14416,24 @@
       tinted: TINTED.size,
       skinned: SKINNED.size,
       audioState: actx ? actx.state : "uninit",
+      netStatus: NET ? NET.status : "none",
+      netFrame: NET ? NET.simFrame : 0,
+      netDesyncs: NET ? NET.desyncCount : 0,
     }),
   };
-  startMusic("title");
+
+  // Si el usuario entró por un link de invitación (?room=XXXX), abrir directo el lobby online
+  const initRoomParam = NET ? NET.sanitizeCode(new URLSearchParams(location.search).get("room")) : "";
+  if (initRoomParam.length >= 3) {
+    game.mode = 7;
+    setScene("onlineLobby");
+    setTimeout(() => {
+      if (game.scene === "onlineLobby" && NET && NET.status === "idle") {
+        NET.joinRoom(initRoomParam);
+      }
+    }, 120);
+  } else {
+    startMusic("title");
+  }
   requestAnimationFrame(loop);
 })();
