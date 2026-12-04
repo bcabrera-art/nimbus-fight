@@ -11,3 +11,4 @@ __pycache__/
 jugar/test_shot.png
 auto_generar_personajes.js
 personajes_detectados.json
+!jugar/assets/video/opening.mp4
