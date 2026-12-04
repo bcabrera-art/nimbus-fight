@@ -599,6 +599,8 @@
     ignacioflores: { kartWidth: 8 }, // ancho del kart (vista espalda) en texeles de pista
     paranoia: { kartWidth: 8 },
     pux: { kartWidth: 8 },
+    inker69: { kartWidth: 8 },
+    benja: { kartWidth: 8 },
   };
   const ART_CACHE = {};
   // ángulo 0..8 (pasos de 22.5°: espalda -> perfil derecho -> frente) -> imagen
