@@ -2454,7 +2454,7 @@
       im._id = sk;
       im.onload = () => { IMG[sk] = im; };
       im.onerror = () => {};
-      im.src = `assets/fighters/${fk}/${sk}.png`;
+      im.src = `assets/fighters/${fk}/${sk}.png?v=16bit-v3`;
     }
   }
   // Sprites 16-bit extra de proyectiles y remates (si no cargan, se mantiene el dibujo Canvas)
@@ -2464,7 +2464,7 @@
     im._id = sk;
     im.onload = () => { IMG[sk] = im; };
     im.onerror = () => {};
-    im.src = `assets/fighters/${fk}/${sk}.png`;
+    im.src = `assets/fighters/${fk}/${sk}.png?v=16bit-v3`;
   }
 
   // Retratos 8-bit oficiales para HUD, selección de luchadores y pantalla Versus
