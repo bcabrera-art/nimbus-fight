@@ -24,7 +24,7 @@ Empaquetar **NIMBUS FIGHT** como una aplicación Android instalable (`.apk`) **1
 2. **Soporte 100% offline de tipografías**:
    - Descargar los `.woff2` de Google Fonts (`Press Start 2P`, `Lilita One`, `Chakra Petch`, `VT323`) a `jugar/fonts/` y referenciarlos con `@font-face` local para que no dependan de internet dentro del APK.
 3. **Bandera `NIMBUS_APK` / modo app nativa**:
-   - Ocultar en la barra superior los enlaces externos al portal web (`◀ PORTAL NIMBUS` y `🏛️ ESTUDIO ESCENARIOS`) cuando corra dentro de Capacitor, manteniendo el juego limpio y con `?touch=1` activo por defecto.
+   - Ocultar en la barra superior el enlace externo al portal web (`◀ PORTAL NIMBUS`) cuando corra dentro de Capacitor, manteniendo el juego limpio y con `?touch=1` activo por defecto.
 
 ### Fase 2: Optimización de Peso (Opcional pero Recomendada)
 - Actualmente `jugar/assets/` pesa **~51.26 MB** (43.18 MB en `fighters/` y 8.07 MB en `stages/`).
