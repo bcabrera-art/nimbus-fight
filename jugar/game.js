@@ -9568,6 +9568,7 @@
     { label: "ENTRENAMIENTO", mode: 5 },
     { label: "FREE FOR ALL (SMASH)", mode: 6 },
     { label: "🏎️ NIMBUS KART (MODO 7)", kart: true },
+    { label: "🔒 NIMBUS SPORTS (PRÓXIMAMENTE)", locked: true },
     { label: "CONTROLES Y TECLADO", scene: "controls" },
     { label: "MANDOS GAMEPAD", scene: "pad" },
     { label: "SECRETOS Y LOGROS", scene: "secrets" },
@@ -14968,6 +14969,10 @@
         isMuted: () => muted,
         tone,
         noise,
+        speakText,
+        clearSpeech,
+        VOICE_PRIO,
+        hasVoiceFile: (k) => BASE_ROSTER_KEYS.has(k),
         setMusic: (name) => startMusic(name),
         exit: () => setScene("menu"),
       });

@@ -1498,6 +1498,148 @@
     quake: () => host.noise && host.noise(1.0, 0.5, 160),
   };
 
+  /* ---------------- voces y líneas de humor Nimbus ---------------- */
+  const KART_VOICE_LINES = {
+    luisluis: {
+      kart_pass: "¡Permiso perkin, que esto queda en Strava y tú quedaste atrás!",
+      kart_hit: "¡Oye weón, casi me tirai al suelo y voy sin sillín!",
+    },
+    benja: {
+      kart_pass: "¡Con dieciocho piscolas encima y manejo mejor que voh, papito!",
+      kart_hit: "¡Oye, no me choquís el auto que todavía debo las cuotas!",
+    },
+    ignacioflores: {
+      kart_pass: "¡Chao no más, pídanse un Uber a Colón con Málaga que ya me fui!",
+      kart_hit: "¡Oye qué onda, me chocaste por atrás y ni me invitaste un trago!",
+    },
+    paranoia: {
+      kart_pass: "¡Mándame la dirección después, porque de aquí atrás ya ni te veo!",
+      kart_hit: "¡Me encerraron weón, esto es un complot en mi contra!",
+    },
+    rodri: {
+      kart_pass: "¡Te pasé por la derecha como buen empresario, chao pobre!",
+      kart_hit: "¡Oye, ese rayón al parachoques te lo voy a facturar con intereses!",
+    },
+    inker69: {
+      kart_pass: "¡Comete mi polvo, gordo, que voy en primera clase nasheee!",
+      kart_hit: "¡Ay, ese golpe por atrás me dejó más dado vuelta que ella!",
+    },
+    pux: {
+      kart_pass: "¡Te paso rueda y hoy día no salgo segundo ni cagando!",
+      kart_hit: "¡Oye, no me tirís la chancla que me arruinai el match de Tinder!",
+    },
+    nekevera: {
+      kart_pass: "¡Permiso compadre, que voy apurado a sacar al poroto!",
+      kart_hit: "¡Wipi wipi! ¡Casi me dejai mirando pa' atrás con ese pencazo!",
+    },
+    javi: {
+      kart_pass: "¡Córrete machito, que aquí la única que maneja bien soy yo!",
+      kart_hit: "¡Ay, qué pesado! ¡Pipe, anótale la patente a este weón!",
+    },
+    paputo: {
+      kart_pass: "¡Abran paso que viene el más grande a fondo desde Arica!",
+      kart_hit: "¡Oe calmao nomá, casi se me cae la piscola en la curva!",
+    },
+    simone: {
+      kart_pass: "¡Au revoir mon ami, disfruta la vista de mi combi por detrás!",
+      kart_hit: "¡Sacré bleu! ¡Casi me metes la baguette donde no brilla el sol!",
+    },
+  };
+
+  function kartVoice(k, lineKey, opts = {}) {
+    if (!host || !host.speakText || !k) return;
+    if (host.isMuted && host.isMuted()) return;
+    const now = K.t || 0;
+    const cd = opts.cd ?? 3.2;
+    const force = !!opts.force;
+    if (!force) {
+      if ((k._voiceCd || 0) > now) return;
+      if ((K.voiceGlobalCd || 0) > now) return;
+    }
+    const ch = host.CHARS && host.CHARS[k.key];
+    const kl = KART_VOICE_LINES[k.key];
+    const vl = ch && ch.voiceLines;
+    const text = (kl && kl[lineKey]) || (vl && vl[lineKey]) || (ch && ch.win && ch.win[1]) || "";
+    if (!text) return;
+    const vp = (ch && ch.voiceProfile) || {};
+    const audioUrl = host.hasVoiceFile && host.hasVoiceFile(k.key) ? `assets/voices/${k.key}/${lineKey}.mp3?v=el2` : null;
+    const P = host.VOICE_PRIO || { AMBIENT: 1, ACTION: 2, IMPACT: 3, CLIMAX: 4, CRITICAL: 5 };
+    const prio = opts.prio ?? P.ACTION;
+    const isFemale = k.key === "javi";
+    k._voiceCd = now + cd;
+    K.voiceGlobalCd = now + (opts.globalCd ?? 2.0);
+    host.speakText(text, vp.basePitch || 1.0, vp.baseRate || 1.05, prio >= P.CLIMAX, isFemale, {
+      speaker: k.key,
+      audioUrl,
+      prio,
+      forceInterrupt: force,
+      category: opts.tag || lineKey,
+      blipFreq: vp.blipFreq || 200,
+      lang: lineKey === "intro" && vp.introLang ? vp.introLang : null,
+    });
+    K.voiceToast = {
+      key: k.key,
+      name: (ch && ch.short) || k.name || k.key.toUpperCase(),
+      tag: opts.tag || "",
+      text,
+      col: opts.col || "#ffe14a",
+      t: 0,
+      life: opts.life || 3.0,
+    };
+  }
+
+  function kartAnnounce(kind) {
+    if (!host || !host.speakText) return;
+    if (host.isMuted && host.isMuted()) return;
+    const P = host.VOICE_PRIO || { CLIMAX: 4 };
+    const MAP = {
+      cd_3: ["¡TRES!", "assets/voices/announcer/cd_3.mp3?v=el2"],
+      cd_2: ["¡DOS!", "assets/voices/announcer/cd_2.mp3?v=el2"],
+      cd_1: ["¡UNO!", "assets/voices/announcer/cd_1.mp3?v=el2"],
+      go: ["¡PELEA CONCHETUMADRE!", "assets/voices/announcer/pelea.mp3?v=el2"],
+    };
+    const entry = MAP[kind];
+    if (!entry) return;
+    host.speakText(entry[0], 0.85, 1.1, true, false, {
+      audioUrl: entry[1],
+      prio: P.CLIMAX,
+      forceInterrupt: true,
+    });
+  }
+
+  function drawVoiceToast(split) {
+    const vt = K.voiceToast;
+    if (!vt) return;
+    if (vt.t >= vt.life) {
+      K.voiceToast = null;
+      return;
+    }
+    const g = host.ctx;
+    const alpha = vt.t < 0.15 ? vt.t / 0.15 : vt.t > vt.life - 0.35 ? clamp((vt.life - vt.t) / 0.35, 0, 1) : 1;
+    const bw = 620, bh = 68;
+    const bx = 640 - bw / 2;
+    const by = split ? 360 - bh / 2 : 636;
+    g.save();
+    g.globalAlpha = alpha;
+    g.fillStyle = "rgba(14, 10, 32, 0.92)";
+    g.fillRect(bx, by, bw, bh);
+    g.strokeStyle = vt.col;
+    g.lineWidth = 3;
+    g.strokeRect(bx, by, bw, bh);
+
+    // Retrato pequeño del piloto
+    const head = loadHead(vt.key);
+    if (head && head.complete && head.naturalWidth > 0) {
+      g.drawImage(head, bx + 8, by + 6, 56, 56);
+    }
+    const tx = bx + 76;
+    const header = vt.tag ? `${vt.name}  ·  ${vt.tag}` : vt.name;
+    txt(header, tx, by + 20, 10, vt.col, "left");
+    const quote = vt.text.length > 52 ? vt.text.slice(0, 50) + "…" : vt.text;
+    txt(`"${quote}"`, tx, by + 46, 10, "#ffffff", "left");
+    g.restore();
+  }
+
   /* ---------------- entrada ---------------- */
   const down = (...ks) => ks.some((k) => host.keys.has(k));
   const hit = (...ks) => ks.some((k) => host.pressed.has(k));
@@ -1662,6 +1804,10 @@
     K.particles = [];
     K.items = [];
     K.quakeT = 0;
+    K.voiceToast = null;
+    K.voiceGlobalCd = 0;
+    K.cdVoiced = -1;
+    host.clearSpeech && host.clearSpeech();
     buildItemBoxes();
     K.state = "race";
     audioInit();
@@ -1844,8 +1990,24 @@
           k.finished = true;
           k.finishT = K.raceT;
           K.finishOrder.push(k);
-          if (k.human) sfx.lap();
-        } else if (k.human && k.lap > 1) sfx.lap();
+          const finPlace = K.finishOrder.length;
+          if (k.human) {
+            sfx.lap();
+            const P = (host && host.VOICE_PRIO) || { CLIMAX: 4 };
+            if (finPlace === 1) {
+              kartVoice(k, "win", { tag: "¡CAMPEÓN 1°!", col: "#ffd23b", prio: P.CLIMAX, force: true, life: 4.2 });
+            } else if (finPlace <= 3) {
+              kartVoice(k, "win", { tag: `¡PODIO ${finPlace}°!`, col: "#7dff8a", prio: P.CLIMAX, force: true, life: 3.8 });
+            } else {
+              kartVoice(k, "ko", { tag: `¡META ${finPlace}°!`, col: "#ff5c70", prio: P.CLIMAX, force: true, life: 3.8 });
+            }
+          }
+        } else if (k.human && k.lap > 1) {
+          sfx.lap();
+          if (k.lap === LAPS) {
+            kartVoice(k, "ultra", { tag: "¡ÚLTIMA VUELTA!", col: "#ff66ff", cd: 2.0, life: 3.0 });
+          }
+        }
       }
     } else if (prev < T.n * 0.15 && k.idx > T.n * 0.85) {
       k.lap--; // marcha atrás por la meta
@@ -1914,8 +2076,15 @@
       K.phaseT += dt;
       const prevSec = Math.floor(K.phaseT - dt);
       const sec = Math.floor(K.phaseT);
-      if (sec !== prevSec && sec >= 1 && sec <= 3) sfx.beep(sec === 3);
-      if (K.phaseT < 1) sfx; // noop
+      if (K.cdVoiced < 0 && K.phaseT >= 0.05) {
+        K.cdVoiced = 0;
+        kartAnnounce("cd_3");
+      }
+      if (sec !== prevSec && sec >= 1 && sec <= 3) {
+        sfx.beep(sec === 3);
+        if (sec === 1 && K.cdVoiced < 1) { K.cdVoiced = 1; kartAnnounce("cd_2"); }
+        else if (sec === 2 && K.cdVoiced < 2) { K.cdVoiced = 2; kartAnnounce("cd_1"); }
+      }
       // salida turbo: acelerar justo en el último medio segundo
       for (const k of K.karts) {
         if (!k.human) continue;
@@ -1926,11 +2095,13 @@
       if (K.phaseT >= 3) {
         K.phase = "go";
         K.phaseT = 0;
+        kartAnnounce("go");
         for (const k of K.karts) {
           k.lapStart = 0;
           if (k.human && k.startHeld > 0.05 && k.startHeld < 0.6) {
             k.boostT = 1.1;
             sfx.boost();
+            kartVoice(k, "power", { tag: "¡SALIDA TURBO!", col: "#ffd23b", cd: 2.5 });
           } else if (!k.human && rnd() < 0.5) k.boostT = 0.6;
         }
       }
@@ -1946,7 +2117,10 @@
     }
     kartCollisions();
     updatePowers(dt);
-    // posiciones
+    // posiciones y detección de adelantamientos
+    const prevLeader = K.karts.find((k) => k.place === 1);
+    const prevLeaderWasHuman = !!(prevLeader && prevLeader.human);
+    for (const k of K.karts) k._prevPlace = k.place;
     const order = [...K.karts].sort((a, b) => {
       if (a.finished && b.finished) return a.finishT - b.finishT;
       if (a.finished) return -1;
@@ -1954,6 +2128,23 @@
       return b.progress - a.progress;
     });
     order.forEach((k, i) => (k.place = i + 1));
+    if (K.phase === "go" && K.raceT > 2.5) {
+      for (const k of order) {
+        if (k.finished || !k._prevPlace || k.place === k._prevPlace) continue;
+        if (k.human && k.place < k._prevPlace) {
+          k._passCnt = (k._passCnt || 0) + 1;
+          if (k.place === 1) {
+            kartVoice(k, k._passCnt % 2 === 1 ? "kart_pass" : "super", { tag: "¡1° LUGAR!", col: "#ffd23b", cd: 4.5 });
+          } else {
+            kartVoice(k, k._passCnt % 3 !== 0 ? "kart_pass" : "taunt", { tag: "¡ADELANTAMIENTO!", col: "#5ad1ff", cd: 4.5 });
+          }
+          break;
+        } else if (!k.human && k.place === 1 && k._prevPlace > 1 && prevLeaderWasHuman) {
+          kartVoice(k, "kart_pass", { tag: "¡TE QUITÓ EL 1°!", col: "#ff8a4c", cd: 6.5 });
+          break;
+        }
+      }
+    }
     // partículas
     for (const p of K.particles) {
       p.t += dt;
@@ -2178,7 +2369,10 @@
     if (v.finished) return false;
     if (v.shieldT > 0) {
       v.shieldT = 0;
-      if (v.human) sfx.shield();
+      if (v.human) {
+        sfx.shield();
+        kartVoice(v, "taunt", { tag: "¡BLOQUEO CON ESCUDO!", col: "#7fe8ff", cd: 2.5 });
+      }
       return true;
     }
     v.spinT = Math.max(v.spinT, 0.95);
@@ -2188,6 +2382,25 @@
     v.vz = 40;
     v.hitT = 1.2;
     if (v.human || (src && src.human)) sfx.hit();
+    const P = (host && host.VOICE_PRIO) || { IMPACT: 3 };
+    if (v.human) {
+      v._hurtCnt = (v._hurtCnt || 0) + 1;
+      const hKey = v._hurtCnt % 3 === 1 ? "kart_hit" : v._hurtCnt % 3 === 2 ? "hurt" : "dizzy";
+      kartVoice(v, hKey, {
+        tag: "¡TE LLEGÓ PODER!",
+        col: "#ff5c70",
+        prio: P.IMPACT,
+        force: true,
+        cd: 2.2,
+      });
+    } else if (src && src.human && src !== v) {
+      kartVoice(src, Math.random() < 0.5 ? "fatal" : "taunt", {
+        tag: "¡LE ACHUNTASTE!",
+        col: "#ffd23b",
+        prio: P.IMPACT,
+        cd: 3.0,
+      });
+    }
     for (let i = 0; i < 10; i++) spawnParticle(v, i % 2 ? "#ffe14a" : "#ffffff", 0, 0.4);
     return true;
   }
@@ -2199,23 +2412,40 @@
     const ca = Math.cos(k.ang), sa = Math.sin(k.ang);
     if (id === "nube" || id === "nube3") {
       k.boostT = Math.max(k.boostT, 1.25);
-      if (k.human) sfx.boost();
+      if (k.human) {
+        sfx.boost();
+        kartVoice(k, "power", { tag: "¡NUBE TURBO!", col: "#ffe14a", cd: 3.2 });
+      }
     } else if (id === "empanada") {
       K.items.push({ type: "empanada", x: k.x + ca * 8, y: k.y + sa * 8, ang: k.ang, speed: MAXV * 1.9 + Math.max(0, k.speed) * 0.4, owner: k, t: 0, bounces: 4, z: 2 });
-      if (k.human) sfx.throw();
+      if (k.human) {
+        sfx.throw();
+        kartVoice(k, "power", { tag: "¡EMPANADA!", col: "#f2c060", cd: 3.2 });
+      }
     } else if (id === "chancla") {
       const target = K.karts.find((o) => o.place === k.place - 1 && !o.finished);
       K.items.push({ type: "chancla", x: k.x + ca * 8, y: k.y + sa * 8, ang: k.ang, speed: MAXV * 1.75, owner: k, target, idx: k.idx, t: 0, z: 7 });
-      if (k.human) sfx.throw();
+      if (k.human) {
+        sfx.throw();
+        kartVoice(k, "super", { tag: "¡CHANCLA VOLADORA!", col: "#5ad1ff", cd: 3.0 });
+      }
     } else if (id === "cono") {
       K.items.push({ type: "cono", x: k.x - ca * 9, y: k.y - sa * 9, owner: k, t: 0, z: 0 });
-      if (k.human) sfx.ok();
+      if (k.human) {
+        sfx.ok();
+        kartVoice(k, "taunt", { tag: "¡CONO TRAMPA!", col: "#ff7a1a", cd: 3.5 });
+      }
     } else if (id === "escudo") {
       k.shieldT = 8;
-      if (k.human) sfx.shield();
+      if (k.human) {
+        sfx.shield();
+        kartVoice(k, "power", { tag: "¡ESCUDO NIMBUS!", col: "#7fe8ff", cd: 3.2 });
+      }
     } else if (id === "terremoto") {
       K.quakeT = 1.1;
       sfx.quake();
+      const P = (host && host.VOICE_PRIO) || { CLIMAX: 4 };
+      kartVoice(k, "ultra", { tag: "¡TERREMOTO!", col: "#ff5a1a", prio: P.CLIMAX, force: true, cd: 2.0 });
       for (const o of K.karts) if (o !== k && o.place < k.place) hitKart(o, k);
     }
     k.uses = Math.max(0, (k.uses || 1) - 1);
@@ -2404,6 +2634,7 @@
     resetT();
     return any;
   }
+
   // caja rectangular girada (centro x,y; semiejes hx,hy; de altura z0 a z1). faces: { side: img|color, top: img|color }
   function drawCuboid(V, vy, x, y, z0, z1, hx, hy, rot, faces) {
     const c = Math.cos(rot), sn = Math.sin(rot);
@@ -3078,6 +3309,7 @@
     views.forEach((v) => drawHud(v.cam.k, v.vy * SCALE, vh * SCALE, split));
     drawMinimap(split);
     drawCountdown(split);
+    drawVoiceToast(split);
   }
 
   /* ---------------- HUD / texto ---------------- */
@@ -3294,6 +3526,17 @@
           else {
             K.selReady[s] = true;
             sfx.ok();
+            const pickKey = R[K.sel[s]];
+            if (pickKey) {
+              const P = (host && host.VOICE_PRIO) || { ACTION: 2 };
+              kartVoice({ key: pickKey, name: (host.CHARS[pickKey] && host.CHARS[pickKey].name) || pickKey }, "intro", {
+                tag: `PILOTO J${s + 1}`,
+                col: s === 0 ? "#ffd23b" : "#5ad1ff",
+                prio: P.ACTION,
+                force: true,
+                life: 2.6,
+              });
+            }
           }
         }
       } else if (hit(...c.back) || padHit(s, "brake")) {
@@ -3396,6 +3639,7 @@
       txt(fmtT(r.t), 950, y, 14, "#cfc8e8", "right");
     });
     txt("ENTER / A: OTRA CARRERA  ·  ESC: MENÚ KART", 640, 680, 12, "#ffffff");
+    drawVoiceToast(false);
     if (K.t > 1 && (hit("enter", " ", "f") || padHit(0, "gas"))) {
       sfx.ok();
       startRace();
@@ -3408,6 +3652,8 @@
   function exitToGame() {
     sfx.back();
     K.state = "title";
+    K.voiceToast = null;
+    host.clearSpeech && host.clearSpeech();
     if (AUD.master && AUD.ctx) AUD.master.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.02);
     host.exit && host.exit();
   }
@@ -3430,6 +3676,7 @@
       if (!host) return;
       readPads();
       K.t += dt;
+      if (K.voiceToast) K.voiceToast.t += dt;
       if (K.state === "title") sceneTitle();
       else if (K.state === "select") sceneSelect();
       else if (K.state === "race") {
