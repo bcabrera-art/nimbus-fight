@@ -592,7 +592,70 @@
     return h;
   }
 
+  /* --- sprites dibujados a mano (5 ángulos, lado derecho; el izquierdo va en espejo) ---
+     Archivos en assets/kart/<pj>/: back, back34, side, front34, front (.png con transparencia).
+     Si un luchador no los tiene, se usa el kart generado por código. */
+  const KART_ART = {
+    ignacioflores: { kartWidth: 8 }, // ancho del kart (vista espalda) en texeles de pista
+  };
+  const ART_CACHE = {};
+  // ángulo 0..8 (pasos de 22.5°: espalda -> perfil derecho -> frente) -> imagen
+  const ART_MAP = ["back", "back34", "back34", "side", "side", "front34", "front34", "front", "front"];
+  function loadKartArt(key) {
+    if (ART_CACHE[key] !== undefined) return ART_CACHE[key];
+    const spec = KART_ART[key];
+    if (!spec) return (ART_CACHE[key] = null);
+    ART_CACHE[key] = false; // cargando
+    const names = ["back", "back34", "side", "front34", "front"];
+    const imgs = {};
+    let left = names.length;
+    names.forEach((n) => {
+      const im = new Image();
+      im.onload = () => {
+        imgs[n] = im;
+        if (--left === 0) {
+          const ppt = imgs.back.width / spec.kartWidth;
+          const frames = [];
+          for (let fi = 0; fi < NFRAMES; fi++) {
+            const mirror = fi > NFRAMES / 2;
+            const src = imgs[ART_MAP[mirror ? NFRAMES - fi : fi]];
+            const c = tileCanvas(src.width, src.height, (q) => {
+              if (mirror) {
+                q.translate(src.width, 0);
+                q.scale(-1, 1);
+              }
+              q.drawImage(src, 0, 0);
+            });
+            c.ax = src.width / 2;
+            c.ay = src.height - 2;
+            c.ppt = ppt;
+            frames.push(c);
+          }
+          ART_CACHE[key] = frames;
+          delete KART_CACHE[key];
+        }
+      };
+      im.onerror = () => {
+        ART_CACHE[key] = null;
+      };
+      im.src = `assets/kart/${key}/${n}.png`;
+    });
+    return false;
+  }
+
+  // dibuja un cuadro del kart con su punto de apoyo (centro del kart en el suelo) en (cx, gy)
+  // s = píxeles de pantalla por texel de pista
+  function drawKartFrame(g, fr, cx, gy, s) {
+    const k = s / (fr.ppt || SPR_PX_PER_TEXEL);
+    const w = Math.max(1, Math.round(fr.width * k)), h = Math.max(1, Math.round(fr.height * k));
+    const ax = fr.ax != null ? fr.ax : SPR_CX, ay = fr.ay != null ? fr.ay : SPR_CY;
+    g.drawImage(fr, Math.round(cx - ax * k), Math.round(gy - ay * k), w, h);
+    return { top: gy - ay * k };
+  }
+
   function kartFrames(key) {
+    const art = loadKartArt(key);
+    if (art) return art;
     if (KART_CACHE[key]) return KART_CACHE[key];
     const ch = (host && host.CHARS && host.CHARS[key]) || {};
     const prim = hexRgb(ch.primaryCol || "#e8384f");
@@ -1359,20 +1422,20 @@
     let fi = Math.round((rel / TAU) * NFRAMES);
     fi = ((fi % NFRAMES) + NFRAMES) % NFRAMES;
     const spr = frames[fi];
-    const sc = p.s / SPR_PX_PER_TEXEL;
-    const w = Math.max(2, Math.round(SPR * sc));
     // sombra
     lctx.fillStyle = "rgba(0,0,0,0.35)";
     const shw = Math.round(7.5 * p.s), shh = Math.max(1, Math.round(2.2 * p.s));
-    lctx.fillRect(Math.round(p.sx - shw / 2), Math.round(vy + p.sy - shh / 2), shw, shh);
+    lctx.beginPath();
+    lctx.ellipse(Math.round(p.sx), Math.round(vy + p.sy), shw / 2, shh / 2 + 0.5, 0, 0, TAU);
+    lctx.fill();
     // traqueteo de motor
     const bob = k.speed > 5 && Math.floor(K.t * 30 + k.slot) % 2 ? 1 : 0;
     const zoff = k.z * p.s;
-    lctx.drawImage(spr, Math.round(p.sx - SPR_CX * sc), Math.round(vy + p.sy - SPR_CY * sc - zoff - bob), w, w);
+    const top = drawKartFrame(lctx, spr, p.sx, vy + p.sy - zoff - bob, p.s).top;
     // nombre sobre los rivales cercanos
     if (k !== cam.k && p.z < 90) {
       lctx.fillStyle = k.col;
-      lctx.fillRect(Math.round(p.sx - 1), Math.round(vy + p.sy - SPR_CY * sc - zoff - 4), 3, 2);
+      lctx.fillRect(Math.round(p.sx - 1), Math.round(top - 4), 3, 2);
     }
   }
 
@@ -1661,7 +1724,7 @@
       g.imageSmoothingEnabled = false;
       g.fillStyle = "rgba(0,0,0,0.35)";
       g.fillRect(px - 70, py + 50, 140, 14);
-      g.drawImage(frames[fi], px - 80, py - 100, 160, 160);
+      drawKartFrame(g, frames[fi], px, py + 8, 4 * SPR_PX_PER_TEXEL);
       txt(host.CHARS[key].name || key, px, py + 90, 14, s === 0 ? "#ff6a6a" : "#59ff9a");
       txt(K.selReady[s] ? "¡LISTO!" : solo ? "ENTER / A: CONFIRMAR" : s === 0 ? "F: CONFIRMAR" : "K / ENTER: CONFIRMAR", px, py + 120, 11, K.selReady[s] ? "#7dff8a" : "#cfc8e8");
     }
@@ -1717,7 +1780,7 @@
       g.fillRect(300, y - 22, 680, 44);
       txt(ord(i + 1), 340, y, 18, i === 0 ? "#ffd23b" : "#fff", "left");
       const fr = kartFrames(k.key)[Math.floor(K.t * 8 + i) % NFRAMES];
-      g.drawImage(fr, 420, y - 34, 64, 64);
+      drawKartFrame(g, fr, 452, y + 14, 1.6 * SPR_PX_PER_TEXEL);
       txt((k.name.length > 16 ? k.name.slice(0, 16) : k.name) + (k.human ? `  (J${k.slot + 1})` : ""), 500, y, 14, k.human ? "#ffe14a" : "#fff", "left");
       txt(fmtT(r.t), 950, y, 14, "#cfc8e8", "right");
     });
