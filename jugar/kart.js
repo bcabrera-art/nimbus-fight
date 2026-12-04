@@ -3618,15 +3618,61 @@
   }
 
   /* ---------------- pantallas: selección de piloto ---------------- */
+  function pilotStats(key) {
+    // Estadísticas determinísticas por piloto/vehículo para el showcase
+    const presets = {
+      luisluis: { veh: "BICICLETA GRAVEL", spd: 0.86, acc: 0.92, hdl: 0.94 },
+      inker69: { veh: "SCOOTER ELÉCTRICO", spd: 0.82, acc: 0.96, hdl: 0.90 },
+      javi: { veh: "TRICICLO TURBO", spd: 0.78, acc: 0.90, hdl: 0.98 },
+      benja: { veh: "KART SOLAR", spd: 0.90, acc: 0.86, hdl: 0.86 },
+      simone: { veh: "KART PARÍS 16-BIT", spd: 0.96, acc: 0.88, hdl: 0.84 },
+    };
+    if (presets[key]) return presets[key];
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) & 0xffff;
+    return {
+      veh: "KART NIMBUS",
+      spd: 0.78 + ((h % 18) / 100),
+      acc: 0.78 + (((h >> 4) % 18) / 100),
+      hdl: 0.78 + (((h >> 8) % 18) / 100),
+    };
+  }
+
   function sceneSelect() {
     drawMenuBg();
     const g = host.ctx;
+    const m = host && host.mouse;
     const R = availableRoster();
     const df = KART_DIFFS[K.diffIdx] || KART_DIFFS[1];
-    txt("ELIGE TU PILOTO", 640, 48, 34, "#ffd23b", "center", "#b8202f");
-    txt(`${TRACKS[K.trackIdx].name}  ·  ${df.short}`, 640, 84, 11, df.col);
-    const cols = 6, cw = 130, chh = 130;
-    const gx = 640 - (cols * cw) / 2, gy = 110;
+
+    // Header moderno con badge de circuito + cilindrada
+    txt("ELIGE TU PILOTO", 640, 44, 34, "#ffd23b", "center", "#b8202f");
+    g.save();
+    kartRoundRect(g, 410, 72, 460, 28, 14);
+    g.fillStyle = "rgba(18, 12, 38, 0.9)";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = df.col;
+    g.stroke();
+    g.restore();
+    txt(`${TRACKS[K.trackIdx].name}  ·  ${df.short}`, 640, 87, 10, df.col);
+
+    const cols = 6, cw = 136, chh = 128, gapX = 12, gapY = 10;
+    const gy = 114;
+    const cellRect = (i) => {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const itemsInRow = Math.min(cols, R.length - row * cols);
+      const rowW = itemsInRow * cw + (itemsInRow - 1) * gapX;
+      const startX = 640 - rowW / 2;
+      return {
+        x: startX + col * (cw + gapX),
+        y: gy + row * (chh + gapY),
+        w: cw,
+        h: chh,
+      };
+    };
+
     const move = (slot, dx, dy) => {
       let i = K.sel[slot];
       const c = i % cols, r = Math.floor(i / cols);
@@ -3639,6 +3685,27 @@
       K.sel[slot] = clamp(ni, 0, R.length - 1);
       sfx.move();
     };
+
+    const confirmSlot = (s) => {
+      if (K.players === 2 && K.selReady[1 - s] && K.sel[s] === K.sel[1 - s]) {
+        sfx.back();
+        return;
+      }
+      K.selReady[s] = true;
+      sfx.ok();
+      const pickKey = R[K.sel[s]];
+      if (pickKey) {
+        const P = (host && host.VOICE_PRIO) || { ACTION: 2 };
+        kartVoice({ key: pickKey, name: (host.CHARS[pickKey] && host.CHARS[pickKey].name) || pickKey }, "intro", {
+          tag: `PILOTO J${s + 1}`,
+          col: s === 0 ? "#ffd23b" : "#5ad1ff",
+          prio: P.ACTION,
+          force: true,
+          life: 2.6,
+        });
+      }
+    };
+
     const solo = K.players === 1;
     const ctl = [
       { l: solo ? ["a", "arrowleft"] : ["a"], r: solo ? ["d", "arrowright"] : ["d"], u: solo ? ["w", "arrowup"] : ["w"], d: solo ? ["s", "arrowdown"] : ["s"], ok: solo ? ["enter", " ", "f"] : ["f", " ", "g"], back: solo ? ["escape", "backspace"] : ["escape"] },
@@ -3651,24 +3718,7 @@
         if (hit(...c.r) || padHitDir(s, "right")) move(s, 1, 0);
         if (hit(...c.u) || padHitDir(s, "up")) move(s, 0, -1);
         if (hit(...c.d) || padHitDir(s, "down")) move(s, 0, 1);
-        if (hit(...c.ok) || padHit(s, "gas")) {
-          if (K.players === 2 && K.selReady[1 - s] && K.sel[s] === K.sel[1 - s]) sfx.back();
-          else {
-            K.selReady[s] = true;
-            sfx.ok();
-            const pickKey = R[K.sel[s]];
-            if (pickKey) {
-              const P = (host && host.VOICE_PRIO) || { ACTION: 2 };
-              kartVoice({ key: pickKey, name: (host.CHARS[pickKey] && host.CHARS[pickKey].name) || pickKey }, "intro", {
-                tag: `PILOTO J${s + 1}`,
-                col: s === 0 ? "#ffd23b" : "#5ad1ff",
-                prio: P.ACTION,
-                force: true,
-                life: 2.6,
-              });
-            }
-          }
-        }
+        if (hit(...c.ok) || padHit(s, "gas")) confirmSlot(s);
       } else if (hit(...c.back) || padHit(s, "brake")) {
         K.selReady[s] = false;
         sfx.back();
@@ -3679,46 +3729,179 @@
       sfx.back();
       return;
     }
+
+    // Grilla moderna de pilotos (centrada por fila + hover/clic)
     R.forEach((key, i) => {
-      const x = gx + (i % cols) * cw, y = gy + Math.floor(i / cols) * chh;
+      const rc = cellRect(i);
+      const hovered = mouseIn(rc.x, rc.y, rc.w, rc.h);
+      const ch = host.CHARS[key] || {};
+      const pCol = ch.primaryCol || "#3ff0ff";
+      const isP1 = K.sel[0] === i;
+      const isP2 = K.players === 2 && K.sel[1] === i;
+
+      if (hovered && m && m.moved) {
+        const targetSlot = !K.selReady[0] ? 0 : K.players === 2 && !K.selReady[1] ? 1 : -1;
+        if (targetSlot >= 0 && K.sel[targetSlot] !== i) {
+          K.sel[targetSlot] = i;
+          sfx.move();
+        }
+      }
+      if (hovered && m && m.clicked) {
+        const targetSlot = !K.selReady[0] ? 0 : K.players === 2 && !K.selReady[1] ? 1 : -1;
+        if (targetSlot >= 0) {
+          if (K.sel[targetSlot] === i) confirmSlot(targetSlot);
+          else {
+            K.sel[targetSlot] = i;
+            sfx.move();
+          }
+        }
+      }
+
+      g.save();
+      kartRoundRect(g, rc.x, rc.y, rc.w, rc.h, 10);
+      const cardGrad = g.createLinearGradient(rc.x, rc.y, rc.x, rc.y + rc.h);
+      cardGrad.addColorStop(0, isP1 || isP2 || hovered ? "rgba(48, 32, 88, 0.96)" : "rgba(22, 16, 48, 0.92)");
+      cardGrad.addColorStop(1, "rgba(12, 8, 28, 0.96)");
+      g.fillStyle = cardGrad;
+      g.fill();
+      g.lineWidth = isP1 || isP2 ? 3.5 : hovered ? 2.5 : 1.5;
+      g.strokeStyle = isP1 ? "#ff4a5a" : isP2 ? "#59ff9a" : hovered ? pCol : "#3a2d66";
+      g.stroke();
+      g.clip();
+
       const head = loadHead(key);
-      g.fillStyle = "rgba(20,14,44,0.92)";
-      g.fillRect(x + 6, y + 6, cw - 12, chh - 12);
-      if (head.img.complete && head.img.naturalWidth) g.drawImage(head.img, x + 10, y + 10, cw - 20, chh - 20);
-      const nm = (host.CHARS[key].short || key).toUpperCase();
-      txt(nm.length > 10 ? nm.slice(0, 10) : nm, x + cw / 2, y + chh - 16, 9, "#fff");
+      if (head.img.complete && head.img.naturalWidth) {
+        g.drawImage(head.img, rc.x + 12, rc.y + 6, rc.w - 24, rc.h - 30);
+      }
+
+      // Franja inferior para el nombre
+      g.fillStyle = "rgba(8, 5, 20, 0.86)";
+      g.fillRect(rc.x, rc.y + rc.h - 24, rc.w, 24);
+      g.restore();
+
+      const nm = (ch.short || key).toUpperCase();
+      txt(nm.length > 11 ? nm.slice(0, 11) : nm, rc.x + rc.w / 2, rc.y + rc.h - 11, 8, isP1 || isP2 ? "#ffe14a" : "#e2e8f0");
+
+      // Badges J1 / J2
       for (let s = 0; s < K.players; s++) {
         if (K.sel[s] !== i) continue;
-        g.strokeStyle = s === 0 ? "#ff4a5a" : "#59ff9a";
-        g.lineWidth = K.selReady[s] ? 8 : 5;
-        const inset = s === 0 ? 4 : 10;
-        g.strokeRect(x + inset, y + inset, cw - inset * 2, chh - inset * 2);
-        txt(`J${s + 1}`, x + (s === 0 ? 24 : cw - 24), y + 22, 11, s === 0 ? "#ff4a5a" : "#59ff9a");
+        const bx = s === 0 ? rc.x + 6 : rc.x + rc.w - 34;
+        g.save();
+        kartRoundRect(g, bx, rc.y + 6, 28, 18, 6);
+        g.fillStyle = s === 0 ? "#ff4a5a" : "#59ff9a";
+        g.fill();
+        g.restore();
+        txt(`J${s + 1}`, bx + 14, rc.y + 15, 9, "#0b0718", "center", null);
       }
     });
-    // vista previa del kart girando
+
+    // Showcase moderno inferior (Podio neón + Kart 360° + Estadísticas)
     for (let s = 0; s < K.players; s++) {
       const key = R[K.sel[s]];
+      const ch = host.CHARS[key] || {};
+      const pCol = ch.primaryCol || (s === 0 ? "#ffd23b" : "#59ff9a");
+      const st = pilotStats(key);
+      const cardW = K.players === 1 ? 680 : 540;
+      const cardH = 248;
+      const cardX = K.players === 1 ? 640 - cardW / 2 : s === 0 ? 70 : 1280 - 70 - cardW;
+      const cardY = 404;
+
+      g.save();
+      kartRoundRect(g, cardX, cardY, cardW, cardH, 14);
+      const bgGrad = g.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+      bgGrad.addColorStop(0, "rgba(26, 18, 56, 0.94)");
+      bgGrad.addColorStop(1, "rgba(12, 8, 28, 0.96)");
+      g.fillStyle = bgGrad;
+      g.fill();
+      g.lineWidth = K.selReady[s] ? 4 : 2.5;
+      g.strokeStyle = K.selReady[s] ? "#59ff9a" : pCol;
+      g.stroke();
+      g.restore();
+
+      // Zona izquierda: Podio neón + Kart girando
+      const px = cardX + (K.players === 1 ? 155 : 125);
+      const py = cardY + 148;
+      g.save();
+      const glow = g.createRadialGradient(px, py + 32, 8, px, py + 32, 82);
+      glow.addColorStop(0, pCol);
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      g.globalAlpha = 0.45;
+      g.fillStyle = glow;
+      g.beginPath();
+      g.ellipse(px, py + 32, 84, 24, 0, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+      g.strokeStyle = pCol;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(px, py + 32, 70, 16, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+
       const frames = kartFrames(key);
       const fi = Math.floor(K.t * 8) % NFRAMES;
-      const px = K.players === 1 ? 640 : s === 0 ? 360 : 920;
-      const py = 520;
       g.imageSmoothingEnabled = false;
-      g.fillStyle = "rgba(0,0,0,0.35)";
-      g.fillRect(px - 70, py + 50, 140, 14);
-      drawKartFrame(g, frames[fi], px, py + 8, frames[fi].ppt ? frames[fi].ppt * 3 : 4 * SPR_PX_PER_TEXEL);
-      txt(host.CHARS[key].name || key, px, py + 90, 14, s === 0 ? "#ff6a6a" : "#59ff9a");
-      txt(K.selReady[s] ? "¡LISTO!" : solo ? "ENTER / A: CONFIRMAR" : s === 0 ? "F: CONFIRMAR" : "K / ENTER: CONFIRMAR", px, py + 120, 11, K.selReady[s] ? "#7dff8a" : "#cfc8e8");
+      drawKartFrame(g, frames[fi], px, py, frames[fi].ppt ? frames[fi].ppt * 2.85 : 3.8 * SPR_PX_PER_TEXEL);
+
+      // Zona derecha: Nombre, vehículo, stats y botón confirmar
+      const infoX = cardX + (K.players === 1 ? 300 : 240);
+      const infoW = cardW - (K.players === 1 ? 330 : 265);
+      txt((ch.name || key).toUpperCase(), infoX, cardY + 34, K.players === 1 ? 18 : 15, "#ffe14a", "left");
+      txt(st.veh, infoX, cardY + 58, 9, "#9fe3ff", "left");
+
+      const statRows = [
+        { lbl: "VELOCIDAD", val: st.spd, col: "#3ff0ff" },
+        { lbl: "ACELERAC.", val: st.acc, col: "#ffd23b" },
+        { lbl: "MANEJO", val: st.hdl, col: "#59ff9a" },
+      ];
+      for (let r = 0; r < statRows.length; r++) {
+        const sy = cardY + 86 + r * 34;
+        const sr = statRows[r];
+        txt(sr.lbl, infoX, sy + 7, 8, "#cfc8e8", "left", null);
+        const bx = infoX + 96, bw = infoW - 102, bh = 12;
+        g.save();
+        kartRoundRect(g, bx, sy, bw, bh, 6);
+        g.fillStyle = "rgba(8, 5, 20, 0.9)";
+        g.fill();
+        kartRoundRect(g, bx, sy, Math.max(12, bw * sr.val), bh, 6);
+        g.fillStyle = sr.col;
+        g.fill();
+        g.restore();
+      }
+
+      // Botón / Pill de confirmar (clickeable con mouse)
+      const btnY = cardY + 194, btnH = 34;
+      const btnHover = mouseIn(infoX, btnY, infoW, btnH);
+      g.save();
+      kartRoundRect(g, infoX, btnY, infoW, btnH, 8);
+      g.fillStyle = K.selReady[s] ? "#22c55e" : btnHover ? "#e8384f" : "rgba(46, 30, 88, 0.95)";
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = K.selReady[s] ? "#ffffff" : "#ffd23b";
+      g.stroke();
+      g.restore();
+      txt(
+        K.selReady[s] ? "✅ ¡PILOTO LISTO!" : solo ? "ENTER / CLIC: CONFIRMAR" : s === 0 ? "F / CLIC: LISTO J1" : "K / ENTER: LISTO J2",
+        infoX + infoW / 2,
+        btnY + btnH / 2 + 1,
+        10,
+        K.selReady[s] ? "#052e16" : "#ffe14a"
+      );
+      if (btnHover && m && m.clicked && !K.selReady[s]) confirmSlot(s);
     }
+
     const allReady = K.selReady.slice(0, K.players).every(Boolean);
     if (allReady) {
       K.readyT = (K.readyT || 0) + 1 / 60;
-      txt("¡A CORRER!", 640, 690, 22, "#ffe14a");
+      txt("¡A CORRER!", 640, 686, 22, "#ffe14a");
       if (K.readyT > 0.6) {
         K.readyT = 0;
         startRace();
       }
-    } else K.readyT = 0;
+    } else {
+      K.readyT = 0;
+      txt("← → ↑ ↓ O MOUSE: ELEGIR PILOTO  ·  ENTER / CLIC: CONFIRMAR  ·  ESC: VOLVER", 640, 690, 10, "#9fe3ff");
+    }
   }
 
   /* ---------------- pausa y resultados ---------------- */
