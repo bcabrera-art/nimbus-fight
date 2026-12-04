@@ -9445,6 +9445,9 @@
     stageIdx: 0,
     ladder: [],
     ladderPos: 0,
+    storyRenewalsLeft: 5,
+    storyRenewalsUsed: 0,
+    renewChoice: 0,
     round: 1,
     timer: ROUND_TIME,
     phase: "intro",
@@ -9540,6 +9543,9 @@
     }
     if (s === "controls") {
       resetControlsState();
+    }
+    if (s === "result") {
+      game.renewChoice = 0;
     }
     if (s === "title") {
       startMusic("title");
@@ -10922,6 +10928,9 @@
           const others = ROSTER.filter((k, idx) => k !== BOSS && !isCharLocked(k) && idx !== game.selP1);
           game.ladder = [...others, BOSS];
           game.ladderPos = 0;
+          game.storyRenewalsLeft = 5;
+          game.storyRenewalsUsed = 0;
+          game.renewChoice = 0;
           game.selP2 = others.length ? ROSTER.indexOf(others[0]) : game.selP1;
           setScene("stage");
         } else {
@@ -11784,13 +11793,101 @@
     const winQuote = (w.def && w.def.win && w.def.win[1]) || "¡VICTORIA!";
     richText(`"${winQuote}"`, 820, 275, 22, { color: "#ffffff" });
     const isStoryMidWin = game.mode === 0 && w === game.p1 && game.ladderPos + 1 < game.ladder.length;
-    const goToCreditsAfterResult = isSmashMode() || (game.mode === 0 && !isStoryMidWin);
+    const isStoryLoss = game.mode === 0 && w !== game.p1;
+    const canRenewStory = isStoryLoss && (game.storyRenewalsLeft || 0) > 0;
+    const goToCreditsAfterResult = isSmashMode() || (game.mode === 0 && !isStoryMidWin && !canRenewStory);
     const autoCreditsAfterResult = isSmashMode() || (game.mode === 0 && w === game.p1 && !isStoryMidWin);
+
+    if (canRenewStory) {
+      // Opción arcade "Renovar Contrato" en Modo Historia (máximo 5 veces)
+      const used = game.storyRenewalsUsed || 0;
+      const left = game.storyRenewalsLeft || 0;
+      const jokes = [
+        "🍺 ¡SALIÓ CARRETE SEGUNDO DÍA SEGUIDO, APAÑAI?!",
+        "🥃 ¡TERCER DÍA AL HILO! ¿SE RENUEVA CONTRATO O TE DIO LA PÁJARA?!",
+        "🔥 ¡CUARTO DÍA DE CARRETE! EL HÍGADO PIDE TREGUA, ¿APAÑAI IGUAL?!",
+        "⚡ ¡QUINTO DÍA SEGUIDO! YA ERES LEYENDA DEL CARRETE, ¿OTRA MÁS?!",
+        "🚨 ¡ÚLTIMA RENOVACIÓN (5/5)! ¡SEXTO DÍA SEGUIDO O PA' LA CASA!",
+      ];
+      const jokeTxt = jokes[Math.min(used, jokes.length - 1)];
+
+      const boxX = 505, boxY = 325, boxW = 710, boxH = 275;
+      ctx.save();
+      ctlRoundRect(boxX, boxY, boxW, boxH, 16);
+      ctx.fillStyle = "rgba(12, 8, 28, 0.92)";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ffd23b";
+      ctx.stroke();
+
+      richText("¿RENOVAR CONTRATO?", boxX + boxW / 2, boxY + 38, 34, { color: "#ffd23b" });
+      richText(jokeTxt, boxX + boxW / 2, boxY + 86, 18, { color: "#ffffff", stroke: "#14101f", lw: 4 });
+
+      // Indicador visual de contratos restantes (5 fichas)
+      pixelText(`RENOVACIONES RESTANTES: ${left} / 5`, boxX + boxW / 2, boxY + 124, 11, left === 1 ? "#ff5252" : "#3ff0ff");
+      for (let i = 0; i < 5; i++) {
+        const cx = boxX + boxW / 2 + (i - 2) * 44;
+        const cy = boxY + 154;
+        const avail = i < left;
+        ctx.fillStyle = avail ? "#ffd23b" : "rgba(255,255,255,0.12)";
+        ctx.strokeStyle = avail ? "#14101f" : "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 2.5;
+        ctlRoundRect(cx - 15, cy - 12, 30, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+        pixelText(avail ? "🍺" : "✕", cx, cy + 1, 11, avail ? "#14101f" : "#ff5252", "center", null);
+      }
+
+      const btnYes = { x: boxX + 34, y: boxY + 190, w: 345, h: 62 };
+      const btnNo = { x: boxX + 398, y: boxY + 190, w: 278, h: 62 };
+      const hoverYes = mouseIn(btnYes.x, btnYes.y, btnYes.w, btnYes.h);
+      const hoverNo = mouseIn(btnNo.x, btnNo.y, btnNo.w, btnNo.h);
+      if (mouse.moved) {
+        if (hoverYes) game.renewChoice = 0;
+        else if (hoverNo) game.renewChoice = 1;
+      }
+      if (uiLeft() || uiRight() || uiUp() || uiDown()) {
+        game.renewChoice = game.renewChoice === 0 ? 1 : 0;
+        SFX.move();
+      }
+
+      const drawRenewBtn = (b, label, active, col) => {
+        ctx.save();
+        ctlRoundRect(b.x, b.y, b.w, b.h, 12);
+        ctx.fillStyle = active ? col : "rgba(30, 22, 58, 0.9)";
+        ctx.fill();
+        ctx.lineWidth = active ? 4 : 2;
+        ctx.strokeStyle = active ? "#ffffff" : "rgba(255,255,255,0.35)";
+        ctx.stroke();
+        richText(label, b.x + b.w / 2, b.y + b.h / 2 + 2, 20, { color: active ? "#14101f" : "#ffffff", stroke: active ? false : "#14101f", lw: 3 });
+        ctx.restore();
+      };
+      drawRenewBtn(btnYes, "¡SÍ, APAÑO! (RENOVAR)", game.renewChoice === 0, "#3bff7a");
+      drawRenewBtn(btnNo, "PA' LA CASA (MENÚ)", game.renewChoice === 1, "#ff4d5e");
+      ctx.restore();
+
+      pixelText("← / → ELEGIR · [ENTER / ESPACIO] CONFIRMAR · [ESC] MENÚ", boxX + boxW / 2, boxY + boxH + 26, 10, "#9fe3ff");
+
+      const clickedYes = mouse.clicked && game.t > 0.35 && hoverYes;
+      const clickedNo = mouse.clicked && game.t > 0.35 && hoverNo;
+      if (clickedYes || (uiConfirm() && game.renewChoice === 0)) {
+        game.storyRenewalsLeft = Math.max(0, left - 1);
+        game.storyRenewalsUsed = used + 1;
+        SFX.max();
+        setScene("vs");
+      } else if (clickedNo || (uiConfirm() && game.renewChoice === 1) || uiBack()) {
+        SFX.back();
+        setScene("menu");
+      }
+      return;
+    }
 
     if (isSmashMode()) {
       pixelText(`VIDAS RESTANTES: ${w.stocks || 0}   ·   K.O.s LOGRADOS: ${w.smashKOs || 0}`, 820, 355, 14, "#3ff0ff");
     } else if (game.mode === 0 && w === game.p1 && game.ladder[game.ladderPos] === BOSS) {
       pixelText("🏆 ¡DERROTASTE AL JEFE FINAL DE PARÍS! SIMONE DESBLOQUEADO 🎪🇫🇷", 820, 355, 12, "#7dff4d");
+    } else if (isStoryLoss) {
+      pixelText("🚫 ¡SE ACABARON LAS 5 RENOVACIONES DE CONTRATO! ¡PA' LA CASA A DORMIR LA CAÑA!", 820, 355, 11, "#ff5252");
     }
     const promptMsg = autoCreditsAfterResult
       ? `PULSA [ENTER / ESPACIO] PARA CRÉDITOS (AUTO EN ${Math.max(1, Math.ceil(4.5 - game.t))}s) · [ESC] MENÚ`
