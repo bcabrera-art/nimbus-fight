@@ -1780,7 +1780,17 @@
       ann_mareado: "¡ESTÁ CURAO O QUÉ!",
       ann_retador: "¡LLEGÓ OTRO CABRO AL CARRETE!",
     };
-    if (MAP[kind]) speakText(MAP[kind], 0.82, 1.1);
+    const AUDIO_MAP = {
+      ann_pelea: "assets/voices/announcer/pelea.mp3",
+      ann_peleen: "assets/voices/announcer/pelea.mp3",
+      ann_ko: "assets/voices/announcer/ko.mp3",
+      ann_acaba_el: "assets/voices/announcer/acabalo.mp3",
+      ann_acabaconel: "assets/voices/announcer/acabalo.mp3",
+    };
+    if (MAP[kind]) {
+      const audioUrl = AUDIO_MAP[kind] || null;
+      speakText(MAP[kind], 0.82, 1.1, !!audioUrl, false, audioUrl ? { audioUrl, prio: VOICE_PRIO.CLIMAX } : null);
+    }
   }
 
   /* ---------------- Utilidades matemáticas y de dibujo ---------------- */
