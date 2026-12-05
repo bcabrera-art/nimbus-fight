@@ -2502,7 +2502,7 @@
 
   // Carga automática opcional de los 27 sprites extra de la Ficha Excel (si el PNG aún no existe, el motor usa Canvas 8-bit)
   const OPTIONAL_FICHA_SPRITES = {
-    ignacioflores: ["hug", "diploma", "whistle"],
+    ignacioflores: ["hug", "diploma", "batido", "whistle"],
     paranoia: ["tilikum", "condom-shield", "zampedri"],
     rodri: ["stonks", "boulder"],
     inker69: ["scooter", "inkfist", "manga"],
@@ -3456,7 +3456,7 @@
       special: { name: "Uber a Colón con Málaga", proj: "uber", desc: "Lanza un ícono de Uber a toda velocidad" },
       dashMove: { name: "Vínculo amoroso", kind: "hug", desc: "Abraza al rival y lo empuja lejos", sprite: "ignacioflores-hug" },
       superMove: { name: "Tormenta de caspa", kind: "dandruff", desc: "Explosión dramática y nieve de caspa desde su cabeza" },
-      ultraMove: { name: "Me gané todos los premios", kind: "diplomas", desc: "Combo 10 hits golpeando con diplomas del colegio", sprite: "ignacioflores-diploma" },
+      ultraMove: { name: "Sale batido", kind: "diplomas", desc: "Combo 10 hits a puros batidos que giran a su alrededor", sprite: "ignacioflores-batido" },
       fatalMove: { name: "Silbido nazi", kind: "whistle", desc: "Duerme 2s con silbido saturado y remata con vendaval", sprite: "ignacioflores-whistle" },
       voiceLines: {
         intro: "¡Acá no hay recreo, compadre!",
@@ -5640,7 +5640,7 @@
             } else if (u.kind === "patagonia") {
               burst(opp.x, GROUND - opp.y - 160, 36, ["#7fe8ff", "#ffe14a", "#4ade80", "#ffffff"], { vx: [-520, 520], vy: [-480, 120], size: [8, 16], life: 0.9 });
             } else if (u.kind === "diplomas") {
-              burst(opp.x, GROUND - opp.y - 180, 32, ["#ffd23b", "#fffbec", "#ff8c2a"], { vx: [-420, 420], vy: [-460, 80], size: [9, 17], life: 0.9 });
+              burst(opp.x, GROUND - opp.y - 180, 32, ["#7a4624", "#fffcf0", "#a86838", "#dc1e28"], { vx: [-420, 420], vy: [-460, 80], size: [9, 17], life: 0.9 });
             }
             const umName = (this.def.ultraMove?.name || "ULTRA COMBO").toUpperCase();
             popText(
@@ -8347,11 +8347,11 @@
           if (Math.random() < 0.5) burst(bx + fc * 60 * ms, by - 200 * ms, 2, ["#8a4a1a", "#c97a2a", "#fff7d6"], { vx: [-200, 200], vy: [-260, 40], size: [5, 9], life: 0.45 });
         }
       } else if (u.kind === "diplomas") {
-        const im = IMG["ignacioflores-diploma"];
+        const im = isDrawable(IMG["ignacioflores-batido"]) ? IMG["ignacioflores-batido"] : IMG["ignacioflores-diploma"];
         if (isDrawable(im)) {
           for (let i = 0; i < 3; i++) {
             const a = ut * 7 + (i * Math.PI * 2) / 3;
-            drawPxRot(im, bx + fc * (110 + Math.cos(a) * 70) * ms, by - (190 + Math.sin(a) * 70) * ms, ms, Math.sin(a) * 0.5);
+            drawPxRot(im, bx + fc * (110 + Math.cos(a) * 70) * ms, by - (190 + Math.sin(a) * 70) * ms, 0.75 * ms, a * fc);
           }
         }
       } else if (u.kind === "inkfist" && u.phase !== "dash") {
