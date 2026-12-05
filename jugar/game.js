@@ -515,11 +515,32 @@
 
   function syncMobilePadUI() {
     if (!touch.active || !padEls.root) return;
+    const online = isOnlineMode();
     const kartRacing = game.scene === "kart" && window.NIMBUS_KART && window.NIMBUS_KART.isRacing && window.NIMBUS_KART.isRacing();
-    const padScene = game.scene === "fight" ? (game.paused ? "pause" : "fight") : kartRacing ? "kart" : "menu";
+    const padScene =
+      game.scene === "onlineLobby"
+        ? "hidden"
+        : game.scene === "fight"
+          ? game.paused
+            ? "pause"
+            : "fight"
+          : kartRacing
+            ? "kart"
+            : "menu";
     if (padUiCache.padScene !== padScene) {
       padUiCache.padScene = padScene;
       padEls.root.dataset.padScene = padScene;
+    }
+    const onlineFlag = online ? "1" : "0";
+    if (padUiCache.onlineFlag !== onlineFlag) {
+      padUiCache.onlineFlag = onlineFlag;
+      padEls.root.dataset.online = onlineFlag;
+    }
+    const remotePausedFlag =
+      online && game.paused && NET && game.onlinePausedBy !== null && game.onlinePausedBy !== NET.localSlot ? "1" : "0";
+    if (padUiCache.remotePausedFlag !== remotePausedFlag) {
+      padUiCache.remotePausedFlag = remotePausedFlag;
+      padEls.root.dataset.remotePaused = remotePausedFlag;
     }
 
     if (padScene === "fight" && game.p1) {
@@ -581,6 +602,9 @@
       } else if (game.scene === "pad") {
         auxLabel = "SWAP";
         auxHidden = false;
+      } else if (game.scene === "controls") {
+        auxLabel = "TAB";
+        auxHidden = false;
       } else if (game.scene === "kart" && window.NIMBUS_KART && window.NIMBUS_KART.isTitle && window.NIMBUS_KART.isTitle()) {
         auxLabel = "CC";
         auxHidden = false;
@@ -619,7 +643,7 @@
       else if (menuId === "back") pressed.add("escape");
       else if (menuId === "aux") {
         if (game.scene === "select") justPressed["KeyC"] = true;
-        else if (game.scene === "menu" || game.scene === "pad") justPressed["Tab"] = true;
+        else if (game.scene === "menu" || game.scene === "pad" || game.scene === "controls") justPressed["Tab"] = true;
         else if (game.scene === "kart") pressed.add("tab");
       }
       return;
@@ -630,15 +654,30 @@
         justPressed["Escape"] = true;
         if (game.scene === "kart") pressed.add("escape");
       } else if (utilId === "resume") {
-        game.paused = false;
-        SFX.select();
+        if (isOnlineMode() && NET) {
+          if (game.onlinePausedBy === NET.localSlot || game.onlinePausedBy === null) {
+            game.paused = false;
+            game.onlinePausedBy = null;
+            netAcc = 0;
+            NET.send({ t: "pause", paused: false, by: NET.localSlot });
+            SFX.select();
+          }
+        } else {
+          game.paused = false;
+          SFX.select();
+        }
       } else if (utilId === "moves") {
-        game.paused = false;
-        game.movesReturn = "fight";
-        setScene("moves");
-        SFX.select();
+        if (!isOnlineMode()) {
+          game.paused = false;
+          game.movesReturn = "fight";
+          setScene("moves");
+          SFX.select();
+        }
       } else if (utilId === "tomenu") {
         game.paused = false;
+        if (isOnlineMode() && NET) {
+          NET.disconnect(false);
+        }
         setScene("menu");
         SFX.back();
       } else if (utilId === "sound") {
@@ -10078,7 +10117,11 @@
       });
     }
 
-    pixelText("↑ ↓ O MOUSE: ELEGIR  ·  ← → / TAB: DIFICULTAD CPU  ·  ENTER / A: ENTRAR", W / 2, H - 22, 10, "#9fe3ff");
+    const footerHint =
+      touch.active && MENU_ITEMS[game.menuIdx] && MENU_ITEMS[game.menuIdx].mode === 1 && !hasConnectedGamepad()
+        ? "⚠️ VERSUS 2P LOCAL EN MÓVIL REQUIERE MANDO BLUETOOTH O TECLADO PARA J2"
+        : "↑ ↓ O MOUSE: ELEGIR  ·  ← → / TAB: DIFICULTAD CPU  ·  ENTER / A: ENTRAR";
+    pixelText(footerHint, W / 2, H - 22, 10, touch.active && MENU_ITEMS[game.menuIdx] && MENU_ITEMS[game.menuIdx].mode === 1 && !hasConnectedGamepad() ? "#ffd23b" : "#9fe3ff");
 
     if (drawSimonSecretOverlay(dt)) return;
 

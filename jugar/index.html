@@ -314,6 +314,16 @@
       .pad-pause-btns {
         display: none;
       }
+      #mobilePad[data-pad-scene="hidden"] {
+        display: none !important;
+      }
+      #mobilePad[data-online="1"] [data-util="moves"] {
+        display: none !important;
+      }
+      #mobilePad[data-remote-paused="1"] [data-util="resume"] {
+        opacity: 0.4;
+        pointer-events: none;
+      }
       #mobilePad[data-pad-scene="fight"] .pad-fight-btns {
         display: block;
       }
