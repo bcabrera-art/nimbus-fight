@@ -663,7 +663,7 @@ const DEFAULT_CHARACTERS = [
     },
     {
         id: 'pux',
-        name: 'PUX EL ESCAPARATES',
+        name: 'PIXI',
         subtitle: 'Arquitecto · Tinder & Bomba de Humo',
         badgeNumber: '📐',
         archetype: 'Seductor / Invocador',

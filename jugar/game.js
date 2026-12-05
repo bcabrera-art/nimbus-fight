@@ -3304,8 +3304,8 @@
     },
     pux: {
       key: "pux",
-      name: "PUX EL ESCAPARATES",
-      short: "PUX ESCAP.",
+      name: "PIXI",
+      short: "PIXI",
       title: "ARQUITECTO · TINDER & BOMBA DE HUMO",
       badgeNum: "📐",
       isCyclist: false,
@@ -3608,14 +3608,14 @@
       },
     },
     pux: {
-      name: "PUX EL ESCAPARATES",
-      short: "PUX EL ESCAPARATES",
+      name: "PIXI",
+      short: "PIXI",
       title: '"EL SOCIALMEDIA"',
       style: "heavy",
       voiceProfile: { basePitch: 0.86, baseRate: 0.99, blipFreq: 175 },
       assistPartner: "javi",
       assistPartnerLabel: "Javi",
-      special: { name: "Match", proj: "tinder", desc: "Lanza logos de Tinder y Bumble como proyectiles" },
+      special: { name: "Bomba de Humo", proj: "smokecan", desc: "Lanza una bomba de humo que humea todo el mapa" },
       dashMove: { name: "Te paso ruea'", kind: "puxcar", desc: "Viene en su auto a toda velocidad y atropella al rival" },
       superMove: { name: "Bomba de Humo", kind: "smoketp", desc: "Tira bomba de humo y se teletransporta detrás del rival" },
       ultraMove: { name: "Tinderazo", kind: "tinderazo", desc: "Hace match en Tinder con 2 MILFs que atacan en combo" },
@@ -7731,7 +7731,21 @@
       // NIMBUSALITY / FATALITY PERSONALIZADA DE LA FICHA EXCEL
       const fm = w.def?.fatalMove || { name: h.name, kind: "default" };
       if (pass(0.18)) {
-        if (w.def?.voiceLines?.fatal) {
+        if (fm.kind === "whistle") {
+          h.whistleAudioOk = false;
+          if (!muted) {
+            try {
+              const wa = new Audio("assets/voices/ignacioflores/whistle.ogg");
+              wa.volume = 0.92;
+              h.whistleAudioOk = true;
+              wa.play().catch(() => {
+                h.whistleAudioOk = false;
+              });
+            } catch (_) {
+              h.whistleAudioOk = false;
+            }
+          }
+        } else if (w.def?.voiceLines?.fatal) {
           sayLine(w, "fatal", 2.2, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
         } else {
           say(w, h.name, 1.8, { prio: VOICE_PRIO.CRITICAL, forceInterrupt: true });
@@ -7743,7 +7757,7 @@
         if (fm.kind === "whistle") {
           l.humF = "dizzy";
           l.hrot = Math.sin(h.t * 8) * 0.14;
-          if (Math.floor(prev * 5) !== Math.floor(h.t * 5)) tone(1850 + rand(-250, 250), 0.14, "square", 0.12);
+          if (!h.whistleAudioOk && Math.floor(prev * 5) !== Math.floor(h.t * 5)) tone(1850 + rand(-250, 250), 0.14, "square", 0.12);
         } else if (fm.kind === "jugglekill") {
           l.y = Math.abs(Math.sin(h.t * 7)) * 180;
           l.hrot = h.t * 10;
